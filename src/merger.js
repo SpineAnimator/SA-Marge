@@ -24,13 +24,14 @@ function mergeAnimation(source, boneMap, slotMap, constraintMap, eventMap) {
 }
 export function mergeSkeletons(projects) {
   if (!Array.isArray(projects) || projects.length < 2) throw new Error("Добавьте минимум два Spine JSON-скелета.");
-  const output = {skeleton: {spine: "4.3.26", width: 0, height: 0}, bones: [{name: "root"}], slots: [], skins: {}, animations: {}};
+  const output = {skeleton: {spine: "4.3.26", width: 0, height: 0}, bones: [{name: "root"}], slots: [], skins: [], animations: {}};
   const manifest = [], warnings = [], versions = new Set();
   projects.forEach((project, index) => {
     const source = project?.json;
     if (!source || !Array.isArray(source.bones) || !source.bones.length) throw new Error("В проекте «" + (project?.name || index + 1) + "» отсутствует корректный массив bones.");
     const prefix = "p" + (index + 1) + "_";
     const boneMap = prefixedMap(source.bones, prefix);
+    if (boneMap.has("root")) boneMap.set("root", "root");
     const slotMap = prefixedMap(source.slots, prefix);
     const constraintMap = new Map();
     for (const key of ["ik", "transform", "path", "physics"]) for (const item of list(source[key])) if (item?.name) constraintMap.set(item.name, prefix + item.name);
@@ -53,7 +54,7 @@ export function mergeSkeletons(projects) {
       const attachments = skinValue?.attachments || skinValue || {};
       const mergedAttachments = {};
       for (const [slotName, slotAttachments] of Object.entries(attachments)) mergedAttachments[slotMap.get(slotName) || slotName] = clone(slotAttachments);
-      output.skins[prefix + skinName] = {attachments: mergedAttachments};
+      output.skins.push({name: prefix + skinName, attachments: mergedAttachments});
     }
     for (const [name, animation] of Object.entries(source.animations || {})) {
       output.animations[prefix + name] = mergeAnimation(animation, boneMap, slotMap, constraintMap, eventMap);
