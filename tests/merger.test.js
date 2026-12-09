@@ -8,7 +8,7 @@ const makeProject = (name, boneName, animationName) => ({
     bones: [{name: "root"}, {name: boneName, parent: "root"}],
     slots: [{name: "body", bone: boneName}],
     skins: {default: {body: {image: {width: 10, height: 10}}}},
-    animations: {[animationName]: {bones: {[boneName]: {rotate: [{time: 0, angle: 10}]}}}
+    animations: {[animationName]: {bones: {[boneName]: {rotate: [{time: 0, angle: 10}]}}}}
   }
 });
 test("namespaces colliding bones, slots and animation names", () => {
