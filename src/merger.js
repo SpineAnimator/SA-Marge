@@ -8,7 +8,7 @@ function rewriteConstraint(source, boneMap) {
   if (Array.isArray(item.bones)) item.bones = item.bones.map(name => boneMap.get(name) || name);
   return item;
 }
-function mergeAnimation(source, boneMap, slotMap, constraintMap, eventMap) {
+function mergeAnimation(source, boneMap, slotMap, constraintMap, eventMap, skinMap) {
   const animation = clone(source || {});
   if (animation.bones) animation.bones = renameKeys(animation.bones, boneMap);
   if (animation.slots) animation.slots = renameKeys(animation.slots, slotMap);
@@ -17,7 +17,7 @@ function mergeAnimation(source, boneMap, slotMap, constraintMap, eventMap) {
   if (Array.isArray(animation.events)) animation.events = animation.events.map(event => ({...event, name: eventMap.get(event.name) || event.name}));
   if (animation.deform) {
     const deform = {};
-    for (const [skin, slots] of Object.entries(animation.deform)) deform[skin] = renameKeys(slots, slotMap);
+    for (const [skin, slots] of Object.entries(animation.deform)) deform[skinMap.get(skin) || skin] = renameKeys(slots, slotMap);
     animation.deform = deform;
   }
   return animation;
@@ -36,6 +36,8 @@ export function mergeSkeletons(projects) {
     const constraintMap = new Map();
     for (const key of ["ik", "transform", "path", "physics"]) for (const item of list(source[key])) if (item?.name) constraintMap.set(item.name, prefix + item.name);
     const eventMap = new Map(Object.keys(source.events || {}).map(name => [name, prefix + name]));
+    const skinNames = Array.isArray(source.skins) ? source.skins.map(skin => skin.name) : Object.keys(source.skins || {});
+    const skinMap = new Map(skinNames.map(name => [name, prefix + name]));
     for (const bone of source.bones.filter(item => item.name !== "root")) {
       const item = {...clone(bone), name: boneMap.get(bone.name)};
       item.parent = bone.parent ? (boneMap.get(bone.parent) || bone.parent) : "root";
@@ -57,7 +59,7 @@ export function mergeSkeletons(projects) {
       output.skins.push({name: prefix + skinName, attachments: mergedAttachments});
     }
     for (const [name, animation] of Object.entries(source.animations || {})) {
-      output.animations[prefix + name] = mergeAnimation(animation, boneMap, slotMap, constraintMap, eventMap);
+      output.animations[prefix + name] = mergeAnimation(animation, boneMap, slotMap, constraintMap, eventMap, skinMap);
     }
     output.skeleton.width = Math.max(output.skeleton.width, Number(source.skeleton?.width) || 0);
     output.skeleton.height = Math.max(output.skeleton.height, Number(source.skeleton?.height) || 0);
@@ -65,6 +67,8 @@ export function mergeSkeletons(projects) {
     manifest.push({project: project.name || "Project " + (index + 1), namespace: prefix, bones: source.bones.length, slots: list(source.slots).length, skins: skinEntries.length, animations: Object.keys(source.animations || {}).length});
   });
   if (versions.size > 1) warnings.push("Входные проекты экспортированы из разных версий Spine: " + [...versions].join(", ") + ". Проверьте совместимость.");
+  if (versions.size === 1 && !versions.has("4.3.26")) warnings.push("Исходная версия Spine — " + [...versions][0] + ". Для целевого Spine 4.3.26 проверьте/обновите JSON через редактор.");
+  if (versions.size === 1) output.skeleton.spine = [...versions][0];
   warnings.push("Atlas и текстуры пока не перепаковываются автоматически. Сохраните исходные изображения и перепакуйте atlas перед production-использованием.");
   warnings.push("Проверьте результат в Spine Editor 4.3.26: этот инструмент объединяет JSON-структуры, но не заменяет редакторскую валидацию.");
   return {json: output, manifest, warnings};
