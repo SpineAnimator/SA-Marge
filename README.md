@@ -1,23 +1,17 @@
-# SA-Marge — Spine Skeleton Merger
+# SA-Marge — Spine Project Merger
 
-Browser-based utility for combining multiple Spine JSON skeleton exports into one namespaced skeleton.
+Browser UI for collecting multiple Spine project folders, their .spine files, images, atlases and optional JSON exports.
 
-## Use
-1. Open the GitHub Pages site.
-2. Add at least two Spine JSON files, project folders, or ZIP archives.
-3. Press **MERGE ALL** and download the ZIP.
-4. Inspect the generated JSON in Spine Editor 4.3.26.
+## Selecting projects
+- Choose a project folder with **Add project folder**. The directory picker includes its nested images and other files.
+- Repeat the action to add another folder; earlier selections remain in the list.
+- ZIP archives can also be added.
+- JSON skeleton exports can be added separately.
 
-## Current scope
-- Combines bones, slots, skins, animations, events and supported constraint collections.
-- Prefixes source object names (p1_, p2_, ...) to avoid collisions.
-- Processes files locally in the browser.
-- Accepts JSON files and ZIP archives containing JSON exports.
+## Current implementation boundary
+A Spine `.spine` project is a native editor project, not the Spine runtime JSON export format. The official Spine command-line tool can import project files and folders; a static GitHub Pages browser cannot execute the desktop Spine CLI. This version inventories selected .spine files and image assets but does not yet merge native .spine projects. Native project merging requires a local/authorized Spine CLI bridge.
 
-## Limitations
-- Binary .skel parsing is not implemented; export JSON from Spine first.
-- Atlas packing, texture copying, duplicate-image consolidation and attachment-path remapping are not implemented yet. The output archive contains merged JSON and a report only.
-- Spine JSON schemas vary by editor version. Validate in Spine Editor 4.3.26 before production use; this MVP does not claim full editor compatibility.
+The existing **MERGE ALL** operation currently merges only Spine JSON skeleton exports. It does not yet consolidate duplicate images or repack atlas files. Do not treat its output as a complete native Spine project until validated in Spine Editor 4.3.26.
 
 ## Development
 Run `npm test`. GitHub Actions tests and deploys the static site to GitHub Pages on pushes to main.
