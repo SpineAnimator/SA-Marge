@@ -25,7 +25,7 @@ test("supports repeated folder selection using relative path or last known folde
   const groups = groupSpineFolderFiles([
     file("third.spine", "Third/third.spine"),
     file("texture.png", "Third/texture.png"),
-    file("fourth.spine", "fourth.spine")
+    file("fourth.spine", "fourth/fourth.spine")
   ]);
   assert.deepEqual(groups.map(group => group.name), ["Third", "fourth"]);
 });
