@@ -1,0 +1,191 @@
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import fs from "node:fs/promises";
+import {createHash, randomBytes, randomUUID, timingSafeEqual} from "node:crypto";
+import {execFile} from "node:child_process";
+import {promisify} from "node:util";
+import {fileURLToPath} from "node:url";
+import {safeRelativePath, findImageDuplicates, buildImportArgs} from "./core.js";
+
+const execFileAsync = promisify(execFile);
+const ROOT = path.join(os.tmpdir(), "sa-marge-local-agent");
+const PORT = Number(process.env.SA_MARGE_PORT || 43127);
+const ORIGINS = new Set(["https://spineanimator.github.io","http://localhost:8080","http://127.0.0.1:8080"]);
+const MAX_FILE = 128 * 1024 * 1024;
+const MAX_TOTAL = 1024 * 1024 * 1024;
+const ALLOWED = new Set([".spine",".png",".jpg",".jpeg",".webp",".gif",".bmp",".tga",".atlas",".txt",".json"]);
+const PAIR_CODE = String(Math.floor(100000 + Math.random() * 900000));
+const TOKEN = randomBytes(32).toString("hex");
+const jobs = new Map();
+let paired = false;
+
+function send(res, status, data, headers={}) {
+  res.writeHead(status, {"content-type":"application/json; charset=utf-8", "cache-control":"no-store", ...headers});
+  res.end(JSON.stringify(data));
+}
+function cors(req, res) {
+  const origin = req.headers.origin;
+  if (origin && !ORIGINS.has(origin)) return false;
+  if (origin) {
+    res.setHeader("access-control-allow-origin", origin);
+    res.setHeader("vary", "Origin");
+    res.setHeader("access-control-allow-methods", "GET,POST,PUT,OPTIONS");
+    res.setHeader("access-control-allow-headers", "content-type,authorization");
+    res.setHeader("access-control-max-age", "300");
+  }
+  return true;
+}
+function authorized(req) {
+  const value = req.headers.authorization || "";
+  const supplied = value.startsWith("Bearer ") ? value.slice(7) : "";
+  const a = Buffer.from(supplied), b = Buffer.from(TOKEN);
+  return a.length === b.length && timingSafeEqual(a,b);
+}
+async function jsonBody(req, limit=1024*1024) {
+  const chunks=[]; let size=0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) throw Object.assign(new Error("Request body too large"), {status:413});
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); }
+  catch { throw Object.assign(new Error("Invalid JSON body"), {status:400}); }
+}
+function run(command, args, timeout=600000) {
+  return execFileAsync(command, args, {timeout, maxBuffer:16*1024*1024, windowsHide:true});
+}
+async function hashFile(file) {
+  const data = await fs.readFile(file);
+  return createHash("sha256").update(data).digest("hex");
+}
+async function createJob(body) {
+  if (!Array.isArray(body.files) || !body.files.length || body.files.length > 10000) throw new Error("Invalid file manifest");
+  let total=0;
+  const manifest=[];
+  const seen=new Set();
+  for (const item of body.files) {
+    const relative=safeRelativePath(item.path);
+    const ext=path.extname(relative).toLowerCase();
+    if (!ALLOWED.has(ext)) throw new Error("Unsupported file type: "+ext);
+    if (!Number.isSafeInteger(item.size) || item.size < 0 || item.size > MAX_FILE) throw new Error("Invalid file size: "+relative);
+    if (seen.has(relative)) throw new Error("Duplicate file path: "+relative);
+    seen.add(relative); total += item.size;
+    if (total > MAX_TOTAL) throw new Error("Project upload exceeds 1 GB");
+    manifest.push({path:relative,size:item.size,sha256:typeof item.sha256==="string"?item.sha256:null,uploaded:false});
+  }
+  const id=randomUUID(), dir=path.join(ROOT,id);
+  await fs.mkdir(dir,{recursive:true});
+  const job={id,dir,manifest,status:"RECEIVING",createdAt:new Date().toISOString(),result:null};
+  jobs.set(id,job);
+  return job;
+}
+async function mergeJob(job) {
+  const missing=job.manifest.filter(item=>!item.uploaded);
+  if (missing.length) throw new Error("Files are still missing: "+missing.map(x=>x.path).slice(0,5).join(", "));
+  const projects=job.manifest.filter(item=>item.path.toLowerCase().endsWith(".spine")).map(item=>path.join(job.dir,item.path));
+  const outputDir=path.join(job.dir,"output");
+  await fs.mkdir(outputDir,{recursive:true});
+  const outputProject=path.join(outputDir,"SA-Marge-merged.spine");
+  const cli=process.env.SPINE_CLI || "/Applications/Spine.app/Contents/MacOS/Spine";
+  await fs.access(cli);
+  job.status="MERGING";
+  const args=buildImportArgs(projects,outputProject);
+  const cliResult=await run(cli,args);
+  const stat=await fs.stat(outputProject);
+  if (!stat.isFile() || stat.size===0) throw new Error("Spine CLI did not produce a valid project file");
+  job.status="VERIFYING";
+  const info=await run(cli,["-i",outputProject],120000);
+  const imageFiles=job.manifest.filter(item=>[".png",".jpg",".jpeg",".webp",".gif",".bmp",".tga"].includes(path.extname(item.path).toLowerCase()));
+  const duplicates=findImageDuplicates(job.manifest.filter(item=>imageFiles.some(img=>img.path===item.path)));
+  const assetRoot=path.join(outputDir,"source-assets");
+  await fs.mkdir(assetRoot,{recursive:true});
+  for (const item of job.manifest) {
+    if (item.path.toLowerCase().endsWith(".spine")) continue;
+    const source=path.join(job.dir,item.path);
+    const destination=path.join(assetRoot,item.path);
+    await fs.mkdir(path.dirname(destination),{recursive:true});
+    await fs.copyFile(source,destination);
+  }
+  const report={
+    status:"CLI_IMPORT_AND_PROJECT_INFO_PASS",
+    spineCli:cli,
+    importedProjects:projects.map(file=>path.basename(file)),
+    outputProject:path.basename(outputProject),
+    sourceAssetFiles:imageFiles.length,
+    identicalImageGroups:duplicates,
+    imagePolicy:"Original image files are preserved. Duplicate hashes are reported, not deleted or path-rewritten.",
+    atlasPolicy:"Atlas repacking is not automatic in this build; validate image paths and pack settings in Spine Editor 4.3.26.",
+    cliInfo:info.stdout.slice(0,12000),
+    cliLog:cliResult.stdout.slice(0,12000)
+  };
+  await fs.writeFile(path.join(outputDir,"merge-report.json"),JSON.stringify(report,null,2));
+  const zipPath=path.join(job.dir,"SA-Marge-merged-project.zip");
+  await run("/usr/bin/ditto",["-c","-k","--sequesterRsrc","--keepParent",outputDir,zipPath],120000);
+  job.status="COMPLETED";
+  job.result={downloadUrl:"/v1/jobs/"+job.id+"/download",report};
+  return job.result;
+}
+
+const server=http.createServer(async(req,res)=>{
+  try {
+    if (!cors(req,res)) return send(res,403,{error:{code:"ORIGIN_DENIED",message:"Origin is not allowed"}});
+    const host=(req.headers.host||"").split(":")[0];
+    if (!["127.0.0.1","localhost","[::1]"].includes(host)) return send(res,403,{error:{code:"HOST_DENIED",message:"Loopback host required"}});
+    if (req.method==="OPTIONS") {res.writeHead(204);return res.end();}
+    const url=new URL(req.url,"http://127.0.0.1");
+    if (req.method==="GET" && url.pathname==="/v1/health") return send(res,200,{name:"SA-Marge Local Agent",version:"0.1.0",paired,platform:process.platform});
+    if (req.method==="POST" && url.pathname==="/v1/pair") {
+      if (paired) return send(res,409,{error:{code:"ALREADY_PAIRED",message:"Agent is already paired"}});
+      const body=await jsonBody(req);
+      if (String(body.code||"")!==PAIR_CODE) return send(res,401,{error:{code:"PAIRING_FAILED",message:"Invalid one-time pairing code"}});
+      paired=true;
+      return send(res,200,{token:TOKEN});
+    }
+    if (!paired || !authorized(req)) return send(res,401,{error:{code:"UNAUTHORIZED",message:"Pair this local agent first"}});
+    if (req.method==="POST" && url.pathname==="/v1/jobs") {
+      const job=await createJob(await jsonBody(req));
+      return send(res,201,{id:job.id,status:job.status,files:job.manifest.length});
+    }
+    const match=url.pathname.match(/^\/v1\/jobs\/([0-9a-f-]+)(?:\/(file|merge|download))?$/);
+    if (!match) return send(res,404,{error:{code:"NOT_FOUND",message:"Endpoint not found"}});
+    const job=jobs.get(match[1]);
+    if (!job) return send(res,404,{error:{code:"JOB_NOT_FOUND",message:"Job not found"}});
+    if (req.method==="PUT" && match[2]==="file") {
+      const relative=safeRelativePath(url.searchParams.get("path")||"");
+      const item=job.manifest.find(file=>file.path===relative);
+      if (!item) return send(res,404,{error:{code:"FILE_NOT_IN_MANIFEST",message:"File is not in the manifest"}});
+      const chunks=[];let size=0;
+      for await (const chunk of req) {size+=chunk.length;if(size>MAX_FILE) return send(res,413,{error:{code:"FILE_TOO_LARGE",message:"File exceeds 128 MB"}});chunks.push(chunk);}
+      const data=Buffer.concat(chunks);
+      if (data.length!==item.size) return send(res,422,{error:{code:"SIZE_MISMATCH",message:"Uploaded file size does not match manifest"}});
+      const digest=createHash("sha256").update(data).digest("hex");
+      if (item.sha256 && digest!==item.sha256) return send(res,422,{error:{code:"HASH_MISMATCH",message:"Uploaded file hash does not match manifest"}});
+      const destination=path.join(job.dir,relative);
+      await fs.mkdir(path.dirname(destination),{recursive:true});
+      await fs.writeFile(destination,data,{flag:"wx"});
+      item.uploaded=true;item.sha256=digest;
+      return send(res,200,{path:relative,uploaded:true,sha256:digest});
+    }
+    if (req.method==="POST" && match[2]==="merge") {
+      const result=await mergeJob(job);
+      return send(res,200,result);
+    }
+    if (req.method==="GET" && match[2]==="download") {
+      if (job.status!=="COMPLETED") return send(res,409,{error:{code:"NOT_READY",message:"Merge is not complete"}});
+      const file=path.join(job.dir,"SA-Marge-merged-project.zip");
+      res.writeHead(200,{"content-type":"application/zip","content-disposition":'attachment; filename="SA-Marge-merged-project.zip"',"content-length":(await fs.stat(file)).size});
+      return fs.createReadStream(file).pipe(res);
+    }
+    return send(res,405,{error:{code:"METHOD_NOT_ALLOWED",message:"Method not allowed"}});
+  } catch(error) {
+    const status=error.status||500;
+    send(res,status,{error:{code:"AGENT_ERROR",message:status===500?"Local operation failed":error.message}});
+  }
+});
+await fs.mkdir(ROOT,{recursive:true});
+server.listen(PORT,"127.0.0.1",()=> {
+  process.stdout.write("SA-Marge Local Agent listening on http://127.0.0.1:"+PORT+"\n");
+  process.stdout.write("One-time pairing code: "+PAIR_CODE+"\n");
+  process.stdout.write("Spine CLI: "+(process.env.SPINE_CLI||"/Applications/Spine.app/Contents/MacOS/Spine")+"\n");
+});
