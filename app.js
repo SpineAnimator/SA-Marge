@@ -4,25 +4,28 @@ const $ = selector => document.querySelector(selector);
 const projects = [];
 const folderProjects = [];
 let folderSequence = 0;
+const AGENT = "http://127.0.0.1:43127";
+let agentToken = sessionStorage.getItem("saMargeAgentToken") || "";
 const setStatus = (message, warning = false) => { $("#status").textContent = message; $("#status").classList.toggle("warning", warning); };
 const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+const nativeProjects = () => folderProjects.reduce((sum, folder) => sum + folder.spineFiles.length, 0);
 function render() {
   $("#count").textContent = folderProjects.length + " папок · " + projects.length + " JSON";
-  $("#merge").disabled = projects.length < 2;
+  $("#merge").disabled = projects.length < 2 && nativeProjects() < 2;
   $("#clear").disabled = !projects.length && !folderProjects.length;
   const folderRows = folderProjects.map(folder => {
     const jsonReady = folder.jsonFiles.length > 0;
-    return '<div class="project"><div><strong>📁 ' + escapeHtml(folder.name) + '</strong><small>' + folder.spineFiles.length + ' .spine · ' + folder.images.length + ' изображений · ' + folder.files.length + ' файлов</small><small class="' + (jsonReady ? "" : "warning") + '">' + (jsonReady ? "Есть JSON-экспорт" : "Проект выбран; для слияния нужен Spine CLI") + '</small></div><button class="remove" data-folder-remove="' + folder.id + '" aria-label="Удалить папку">×</button></div>';
+    return '<div class="project"><div><strong>📁 ' + escapeHtml(folder.name) + '</strong><small>' + folder.spineFiles.length + ' .spine · ' + folder.images.length + ' изображений · ' + folder.files.length + ' файлов</small><small class="' + (jsonReady ? "" : "warning") + '">' + (jsonReady ? "Есть JSON-экспорт" : "Native project") + '</small></div><button class="remove" data-folder-remove="' + folder.id + '" aria-label="Удалить папку">×</button></div>';
   }).join("");
   const jsonRows = projects.map((project, index) => '<div class="project"><div><strong>' + escapeHtml(project.name) + '</strong><small>' + project.json.bones.length + ' bones · ' + Object.keys(project.json.animations || {}).length + ' animations · JSON</small></div><button class="remove" data-remove="' + index + '" aria-label="Удалить">×</button></div>').join("");
   $("#projects").innerHTML = folderRows + jsonRows || '<p class="empty">Пока нет добавленных проектов.</p>';
-  if (!projects.length && folderProjects.length) setStatus("Папки .spine и изображения выбраны. Для реального объединения .spine нужен локальный Spine CLI; GitHub Pages не может запускать настольный редактор.", true);
+  if (!agentToken) $("#agentState").textContent = "Не подключён";
 }
 async function addJson(file, displayName) {
   try {
     const json = JSON.parse(await file.text());
     if (!Array.isArray(json.bones)) throw new Error("Это не экспорт скелета Spine JSON: отсутствует bones.");
-    projects.push({name: displayName || file.name.replace(/\\.json$/i, ""), json});
+    projects.push({name: displayName || file.name.replace(/\.json$/i, ""), json});
     render();
   } catch (error) { setStatus(file.name + ": " + error.message, true); }
 }
@@ -38,7 +41,6 @@ async function addFolderFiles(fileList) {
   const spineCount = groups.reduce((sum, group) => sum + group.spineFiles.length, 0);
   const imageCount = groups.reduce((sum, group) => sum + group.images.length, 0);
   setStatus("Добавлено папок: " + groups.length + "; файлов .spine: " + spineCount + "; изображений: " + imageCount + ".");
-  if (spineCount && !projects.length) setStatus("Папки выбраны корректно. Для чтения и слияния самих .spine-проектов подключим Spine CLI; одного браузерного GitHub Pages для этого недостаточно.", true);
 }
 async function addFiles(fileList) {
   for (const file of [...fileList]) {
@@ -61,12 +63,71 @@ async function addFiles(fileList) {
     else if (file.name.toLowerCase().endsWith(".spine")) {
       folderProjects.push({id: ++folderSequence, name: file.name, files: [file], spineFiles: [file], images: [], jsonFiles: []});
       render();
-      setStatus("Файл .spine принят. Для разбора проекта и его текстур требуется Spine CLI.", true);
+      setStatus("Файл .spine принят. Для него добавьте связанные текстуры в ту же папку проекта.", true);
     }
   }
 }
+async function pairLocalAgent() {
+  const code=$("#pairCode").value.trim();
+  if (!/^\d{6}$/.test(code)) {setStatus("Введите шестизначный код из окна локального агента.",true);return;}
+  try {
+    const health=await fetch(AGENT+"/v1/health");
+    if (!health.ok) throw new Error("Локальный агент недоступен.");
+    const response=await fetch(AGENT+"/v1/pair",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({code})});
+    const data=await response.json();
+    if (!response.ok) throw new Error(data.error?.message || "Сопряжение не удалось.");
+    agentToken=data.token;
+    sessionStorage.setItem("saMargeAgentToken",agentToken);
+    $("#agentState").textContent="Подключён";
+    $("#pairCode").value="";
+    setStatus("Локальный Spine CLI подключён.");
+  } catch(error) {setStatus(error.message+" Запустите локальный агент и повторите сопряжение.",true);}
+}
+async function agentRequest(path, options={}) {
+  const response=await fetch(AGENT+path,{...options,headers:{...(options.headers||{}),authorization:"Bearer "+agentToken}});
+  if (!response.ok) {
+    let message="Local agent request failed";
+    try {message=(await response.json()).error?.message || message;} catch {}
+    throw new Error(message);
+  }
+  return response;
+}
+async function mergeNativeWithAgent() {
+  if (!agentToken) throw new Error("Сначала подключите локальный Spine CLI.");
+  const allFiles=[];
+  for (const folder of folderProjects) for (const file of folder.files) {
+    const relative=file.webkitRelativePath || file.name;
+    allFiles.push({file,path:"project_"+folder.id+"/"+relative.replaceAll("\\","/")});
+  }
+  if (allFiles.filter(item=>item.file.name.toLowerCase().endsWith(".spine")).length<2) throw new Error("Добавьте минимум два native .spine проекта.");
+  const manifest=[];
+  for (const item of allFiles) {
+    const digest=await crypto.subtle.digest("SHA-256",await item.file.arrayBuffer());
+    const sha256=[...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,"0")).join("");
+    manifest.push({path:item.path,size:item.file.size,sha256});
+  }
+  setStatus("Подготовка передачи "+allFiles.length+" файлов локальному агенту…");
+  const created=await agentRequest("/v1/jobs",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({files:manifest})});
+  const job=await created.json();
+  for(let i=0;i<allFiles.length;i++) {
+    setStatus("Передача файлов: "+(i+1)+"/"+allFiles.length);
+    await agentRequest("/v1/jobs/"+job.id+"/file?path="+encodeURIComponent(allFiles[i].path),{method:"PUT",headers:{"content-type":"application/octet-stream"},body:allFiles[i].file});
+  }
+  setStatus("Spine CLI объединяет проекты и проверяет выходной .spine…");
+  const merged=await agentRequest("/v1/jobs/"+job.id+"/merge",{method:"POST"});
+  const result=await merged.json();
+  const archive=await agentRequest("/v1/jobs/"+job.id+"/download");
+  const blob=await archive.blob();
+  const url=URL.createObjectURL(blob);
+  const anchor=document.createElement("a");anchor.href=url;anchor.download="SA-Marge-merged-project.zip";anchor.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1500);
+  $("#report").hidden=false;
+  $("#report").innerHTML="<h3>Импорт Spine CLI завершён</h3><p>"+escapeHtml(result.report.importedProjects.join(", "))+"</p><p>"+result.report.sourceAssetFiles+" файлов изображений сохранено. Совпадающих групп: "+result.report.identicalImageGroups.length+".</p><p class='warning'>Атлас и привязки текстур требуют финальной проверки в Spine Editor 4.3.26.</p>";
+  setStatus("Архив собран. Откройте merged .spine в Spine Editor 4.3.26 и проверьте текстуры.");
+}
 $("#folders").addEventListener("change", event => { addFolderFiles(event.target.files); event.target.value = ""; });
 for (const id of ["archives", "jsonFiles"]) $("#" + id).addEventListener("change", event => { addFiles(event.target.files); event.target.value = ""; });
+$("#pairAgent").addEventListener("click",pairLocalAgent);
 $("#projects").addEventListener("click", event => {
   const folderButton = event.target.closest("[data-folder-remove]");
   const jsonButton = event.target.closest("[data-remove]");
@@ -86,18 +147,20 @@ $("#drop").addEventListener("dragleave", () => $("#drop").classList.remove("over
 $("#drop").addEventListener("drop", event => { event.preventDefault(); $("#drop").classList.remove("over"); addFolderFiles(event.dataTransfer.files); });
 $("#merge").addEventListener("click", async () => {
   try {
-    setStatus("Объединение JSON-экспортов…");
-    const result = mergeSkeletons(projects);
-    const zip = new window.JSZip();
-    zip.file("merged-skeleton.json", JSON.stringify(result.json, null, 2));
-    zip.file("merge-report.json", JSON.stringify({projects: result.manifest, warnings: result.warnings}, null, 2));
-    const blob = await zip.generateAsync({type: "blob"});
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url; anchor.download = "SA-Marge-merged-project.zip"; anchor.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    $("#report").hidden = false;
-    $("#report").innerHTML = '<h3>JSON-объединение завершено</h3><ul>' + result.manifest.map(item => '<li>' + escapeHtml(item.project) + ': ' + item.bones + ' bones, ' + item.slots + ' slots, ' + item.animations + ' animations</li>').join("") + result.warnings.map(item => '<li class="warning">' + escapeHtml(item) + '</li>').join("") + '</ul>';
-    setStatus("ZIP с JSON сформирован. Проверьте результат в Spine Editor 4.3.26.");
-  } catch (error) { setStatus(error.message, true); }
+    if (nativeProjects() >= 2) await mergeNativeWithAgent();
+    else {
+      setStatus("Объединение JSON-экспортов…");
+      const result = mergeSkeletons(projects);
+      const zip = new window.JSZip();
+      zip.file("merged-skeleton.json", JSON.stringify(result.json, null, 2));
+      zip.file("merge-report.json", JSON.stringify({projects: result.manifest, warnings: result.warnings}, null, 2));
+      const blob = await zip.generateAsync({type: "blob"});
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");anchor.href=url;anchor.download="SA-Marge-merged-project.zip";anchor.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+      $("#report").hidden=false;
+      $("#report").innerHTML="<h3>JSON-объединение завершено</h3><ul>"+result.manifest.map(item=>"<li>"+escapeHtml(item.project)+": "+item.bones+" bones, "+item.slots+" slots, "+item.animations+" animations</li>").join("")+result.warnings.map(item=>"<li class='warning'>"+escapeHtml(item)+"</li>").join("")+"</ul>";
+      setStatus("ZIP с JSON сформирован. Проверьте результат в Spine Editor 4.3.26.");
+    }
+  } catch(error) {setStatus(error.message,true);}
 });
