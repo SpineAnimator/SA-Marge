@@ -13,11 +13,15 @@
 <label class="button secondary">Добавить ZIP<input id="archives" type="file" accept=".zip" multiple></label>
 <label class="button secondary">Добавить JSON-экспорт<input id="jsonFiles" type="file" accept=".json" multiple></label>
 </div>
-<small>Выберите одну папку, затем нажмите «Добавить папку проекта» ещё раз для следующей. Для следующей папки просто повторите выбор.</small>
+<small>Выберите одну папку, затем нажмите «Добавить папку проекта» ещё раз для следующей.</small>
 </div>
+<section class="agent-panel">
+<div><strong>Локальный Spine CLI</strong><p>Для native .spine-сборки требуется локальный агент на Mac с установленным Spine 4.3.26.</p></div>
+<div class="agent-connect"><input id="pairCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Код сопряжения" aria-label="Код сопряжения"><button id="pairAgent" class="button secondary">Подключить</button><span id="agentState" role="status">Не подключён</span></div>
+</section>
 <div class="project-head"><h2>Выбранные проекты <span id="count">0</span></h2><button id="clear" class="text-button" disabled>Очистить всё</button></div>
 <div id="projects" class="projects"><p class="empty">Пока нет добавленных проектов.</p></div>
-<div class="merge-row"><div><strong>Объединить выбранные проекты</strong><p>Будут объединены только совместимые скелетные JSON-экспорты.</p></div><button id="merge" class="button primary" disabled>MERGE ALL →</button></div>
+<div class="merge-row"><div><strong>Объединить выбранные проекты</strong><p>Для .spine запускается локальный Spine CLI; JSON-экспорт обрабатывается отдельно.</p></div><button id="merge" class="button primary" disabled>MERGE ALL →</button></div>
 <div id="status" class="status" role="status" aria-live="polite"></div><div id="report" class="report" hidden></div>
-</section><footer>Файлы читаются локально в браузере. Ничего не отправляется на сервер.</footer></main>
+</section><footer>Файлы передаются только локальному агенту на этом Mac. Публичный сервер не получает проекты.</footer></main>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script><script type="module" src="./app.js"></script></body></html>
