@@ -19,6 +19,8 @@ jobs:
         with:
           node-version: 22
       - run: npm test
+      - name: Check browser and agent syntax
+        run: node --check app.js && node --check agent/src/server.js
       - name: Test local Spine agent
         run: cd agent && npm test
   deploy:
