@@ -15,3 +15,12 @@ The existing **MERGE ALL** operation currently merges only Spine JSON skeleton e
 
 ## Development
 Run `npm test`. GitHub Actions tests and deploys the static site to GitHub Pages on pushes to main.
+
+
+## Native .spine local agent (development stage)
+
+A Node.js loopback agent now exists under `agent/`. The page can pair with it and transfer the selected project files to the local machine, where the agent requires Spine CLI 4.3.26 and imports native projects into a single output project. It is not a hosted service: source project files are sent to `127.0.0.1` on the same Mac.
+
+This is still a development integration, not a verified end-user installer. Starting the agent currently requires Node.js and a local process launch. It also does not yet repack atlases or validate every attachment-to-texture path. Exact duplicate images are detected and reported but not destructively deduplicated. Do not mark a native merge as production PASS until the output is opened and inspected in Spine Editor 4.3.26. Symbiotyc RemoteView is not connected in this build.
+
+See [agent/README.md](agent/README.md) for the local API, pairing, and limitations.
