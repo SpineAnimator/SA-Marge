@@ -33,6 +33,7 @@ function cors(req, res) {
     res.setHeader("access-control-allow-methods", "GET,POST,PUT,OPTIONS");
     res.setHeader("access-control-allow-headers", "content-type,authorization");
     res.setHeader("access-control-max-age", "300");
+    if (req.headers["access-control-request-private-network"] === "true") res.setHeader("access-control-allow-private-network", "true");
   }
   return true;
 }
@@ -134,7 +135,7 @@ const server=http.createServer(async(req,res)=>{
     if (!["127.0.0.1","localhost","[::1]"].includes(host)) return send(res,403,{error:{code:"HOST_DENIED",message:"Loopback host required"}});
     if (req.method==="OPTIONS") {res.writeHead(204);return res.end();}
     const url=new URL(req.url,"http://127.0.0.1");
-    if (req.method==="GET" && url.pathname==="/v1/health") return send(res,200,{name:"SA-Marge Local Agent",version:"0.1.0",paired,platform:process.platform});
+    if (req.method==="GET" && url.pathname==="/v1/health") return send(res,200,{name:"SA-Marge Local Agent",version:"0.1.0",paired,platform:process.platform,remoteView:{required:true,connected:false,reason:"Symbiotyc RemoteView connector is not available in this build"}});
     if (req.method==="POST" && url.pathname==="/v1/pair") {
       if (paired) return send(res,409,{error:{code:"ALREADY_PAIRED",message:"Agent is already paired"}});
       const body=await jsonBody(req);
