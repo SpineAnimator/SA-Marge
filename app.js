@@ -73,6 +73,8 @@ async function pairLocalAgent() {
   try {
     const health=await fetch(AGENT+"/v1/health");
     if (!health.ok) throw new Error("Локальный агент недоступен.");
+    const healthData=await health.json();
+    if (healthData.remoteView?.required && !healthData.remoteView?.connected) throw new Error("Сопряжение заблокировано: обязательный Symbiotyc RemoteView пока не подключён.");
     const response=await fetch(AGENT+"/v1/pair",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({code})});
     const data=await response.json();
     if (!response.ok) throw new Error(data.error?.message || "Сопряжение не удалось.");
