@@ -86,7 +86,7 @@ async function mergeJob(job) {
   await fs.access(cli);
   const versionResult=await run(cli,["-v"],120000);
   const cliVersion=(versionResult.stdout+" "+versionResult.stderr).trim();
-  if (!/4\\.3\\.26/.test(cliVersion)) throw new Error("Spine CLI 4.3.26 is required. Detected: "+(cliVersion.slice(0,180)||"unknown version"));
+  if (!/4\.3\.26/.test(cliVersion)) throw new Error("Spine CLI 4.3.26 is required. Detected: "+(cliVersion.slice(0,180)||"unknown version"));
   job.status="MERGING";
   const args=buildImportArgs(projects,outputProject);
   const cliResult=await run(cli,args);
