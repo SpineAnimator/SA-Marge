@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import fs from "node:fs/promises";
 import {createReadStream} from "node:fs";
-import {createHash, randomBytes, randomUUID, timingSafeEqual} from "node:crypto";
+import {createHash, randomBytes, randomInt, randomUUID, timingSafeEqual} from "node:crypto";
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {safeRelativePath, findImageDuplicates, buildImportArgs} from "./core.js";
@@ -15,10 +15,10 @@ const ORIGINS = new Set(["https://spineanimator.github.io","http://localhost:808
 const MAX_FILE = 128 * 1024 * 1024;
 const MAX_TOTAL = 1024 * 1024 * 1024;
 const ALLOWED = new Set([".spine",".png",".jpg",".jpeg",".webp",".gif",".bmp",".tga",".atlas",".txt",".json"]);
-const PAIR_CODE = String(Math.floor(100000 + Math.random() * 900000));
+const PAIR_CODE = String(randomInt(100000, 1000000));
 const TOKEN = randomBytes(32).toString("hex");
 const jobs = new Map();
-let paired = false;
+let paired = false;\nlet pairAttempts = 0;
 
 function send(res, status, data, headers={}) {
   res.writeHead(status, {"content-type":"application/json; charset=utf-8", "cache-control":"no-store", ...headers});
