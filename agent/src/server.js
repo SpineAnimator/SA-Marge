@@ -2,6 +2,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import fs from "node:fs/promises";
+import {createReadStream} from "node:fs";
 import {createHash, randomBytes, randomUUID, timingSafeEqual} from "node:crypto";
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
@@ -174,7 +175,7 @@ const server=http.createServer(async(req,res)=>{
       if (job.status!=="COMPLETED") return send(res,409,{error:{code:"NOT_READY",message:"Merge is not complete"}});
       const file=path.join(job.dir,"SA-Marge-merged-project.zip");
       res.writeHead(200,{"content-type":"application/zip","content-disposition":'attachment; filename="SA-Marge-merged-project.zip"',"content-length":(await fs.stat(file)).size});
-      return fs.createReadStream(file).pipe(res);
+      return createReadStream(file).pipe(res);
     }
     return send(res,405,{error:{code:"METHOD_NOT_ALLOWED",message:"Method not allowed"}});
   } catch(error) {
