@@ -19,6 +19,8 @@ jobs:
         with:
           node-version: 22
       - run: npm test
+      - name: Test local Spine agent
+        run: cd agent && npm test
   deploy:
     needs: test
     runs-on: ubuntu-latest
