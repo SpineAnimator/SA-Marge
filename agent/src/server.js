@@ -5,7 +5,6 @@ import fs from "node:fs/promises";
 import {createHash, randomBytes, randomUUID, timingSafeEqual} from "node:crypto";
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
-import {fileURLToPath} from "node:url";
 import {safeRelativePath, findImageDuplicates, buildImportArgs} from "./core.js";
 
 const execFileAsync = promisify(execFile);
@@ -55,10 +54,6 @@ async function jsonBody(req, limit=1024*1024) {
 function run(command, args, timeout=600000) {
   return execFileAsync(command, args, {timeout, maxBuffer:16*1024*1024, windowsHide:true});
 }
-async function hashFile(file) {
-  const data = await fs.readFile(file);
-  return createHash("sha256").update(data).digest("hex");
-}
 async function createJob(body) {
   if (!Array.isArray(body.files) || !body.files.length || body.files.length > 10000) throw new Error("Invalid file manifest");
   let total=0;
@@ -89,6 +84,9 @@ async function mergeJob(job) {
   const outputProject=path.join(outputDir,"SA-Marge-merged.spine");
   const cli=process.env.SPINE_CLI || "/Applications/Spine.app/Contents/MacOS/Spine";
   await fs.access(cli);
+  const versionResult=await run(cli,["-v"],120000);
+  const cliVersion=(versionResult.stdout+" "+versionResult.stderr).trim();
+  if (!/4\\.3\\.26/.test(cliVersion)) throw new Error("Spine CLI 4.3.26 is required. Detected: "+(cliVersion.slice(0,180)||"unknown version"));
   job.status="MERGING";
   const args=buildImportArgs(projects,outputProject);
   const cliResult=await run(cli,args);
@@ -110,6 +108,7 @@ async function mergeJob(job) {
   const report={
     status:"CLI_IMPORT_AND_PROJECT_INFO_PASS",
     spineCli:cli,
+    spineVersion:cliVersion,
     importedProjects:projects.map(file=>path.basename(file)),
     outputProject:path.basename(outputProject),
     sourceAssetFiles:imageFiles.length,
