@@ -99,3 +99,39 @@ test("HTTP pairing route locks after five incorrect codes and rejects the correc
     agent.child.kill("SIGTERM");
   }
 });
+
+
+test("HTTP pairing issues a bearer token once and protects the job API", async () => {
+  const port = await reservePort();
+  const agent = await startAgent(port);
+
+  try {
+    const paired = await fetch(agent.baseUrl + "/v1/pair", {
+      method: "POST",
+      headers: {"content-type": "application/json"},
+      body: JSON.stringify({code: agent.code})
+    });
+    assert.equal(paired.status, 200);
+    const pairedBody = await paired.json();
+    assert.match(pairedBody.token, /^[a-f0-9]{64}$/);
+
+    const repeatedPair = await fetch(agent.baseUrl + "/v1/pair", {
+      method: "POST",
+      headers: {"content-type": "application/json"},
+      body: JSON.stringify({code: agent.code})
+    });
+    assert.equal(repeatedPair.status, 409);
+    assert.equal((await repeatedPair.json()).error.code, "ALREADY_PAIRED");
+
+    const withoutToken = await fetch(agent.baseUrl + "/v1/jobs");
+    assert.equal(withoutToken.status, 401);
+
+    const withToken = await fetch(agent.baseUrl + "/v1/jobs", {
+      headers: {authorization: "Bearer " + pairedBody.token}
+    });
+    assert.equal(withToken.status, 404,
+      "authenticated request must pass the bearer gate and reach route matching");
+  } finally {
+    agent.child.kill("SIGTERM");
+  }
+});
