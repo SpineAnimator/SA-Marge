@@ -130,6 +130,31 @@ async function mergeNativeWithAgent() {
 $("#folders").addEventListener("change", event => { addFolderFiles(event.target.files); event.target.value = ""; });
 for (const id of ["archives", "jsonFiles"]) $("#" + id).addEventListener("change", event => { addFiles(event.target.files); event.target.value = ""; });
 $("#pairAgent").addEventListener("click",pairLocalAgent);
+$("#importCatbox").addEventListener("click", async () => {
+  try {
+    if (!agentToken) throw new Error("Сначала подключите локальный Spine CLI.");
+    const entries=$("#catboxLinks").value.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
+      const separator=line.lastIndexOf("|");
+      if(separator<0) throw new Error("Для каждой строки укажите URL | относительный/проектный/путь.ext");
+      return {url:line.slice(0,separator).trim(),path:line.slice(separator+1).trim()};
+    });
+    if(entries.filter(item=>item.path.toLowerCase().endsWith(".spine")).length<2) throw new Error("Для native merge нужны минимум две ссылки на .spine; добавьте также связанные текстуры и atlas.");
+    setStatus("Локальный агент загружает файлы из Catbox…");
+    const created=await agentRequest("/v1/jobs/from-catbox",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({files:entries})});
+    const job=await created.json();
+    setStatus("Catbox-файлы приняты. Spine CLI выполняет импорт…");
+    const merged=await agentRequest("/v1/jobs/"+job.id+"/merge",{method:"POST"});
+    const result=await merged.json();
+    const archive=await agentRequest("/v1/jobs/"+job.id+"/download");
+    const blob=await archive.blob(), url=URL.createObjectURL(blob);
+    const anchor=document.createElement("a");anchor.href=url;anchor.download="SA-Marge-catbox-import.zip";anchor.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
+    $("#report").hidden=false;
+    $("#report").innerHTML="<h3>Импорт Catbox завершён</h3><p>"+escapeHtml(result.report.importedProjects.join(", "))+"</p><p>"+result.report.sourceAssetFiles+" файлов изображений сохранено.</p><p class='warning'>Проверьте структуру скелетов и текстуры в Spine Editor 4.3.26. CLI import может сохранить несколько скелетов; это ещё не подтверждает требование единого скелета.</p>";
+    setStatus("Архив получен. Проверка в Spine Editor 4.3.26 обязательна.");
+  } catch(error) {setStatus(error.message,true);}
+});
+
 $("#projects").addEventListener("click", event => {
   const folderButton = event.target.closest("[data-folder-remove]");
   const jsonButton = event.target.closest("[data-remove]");
