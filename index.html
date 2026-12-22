@@ -20,8 +20,8 @@
 <div class="agent-connect"><input id="pairCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Код сопряжения" aria-label="Код сопряжения"><button id="pairAgent" class="button secondary">Подключить</button><span id="agentState" role="status">Не подключён</span></div>
 <div class="catbox-panel">
 <strong>Импорт по ссылкам Catbox</strong>
-<p>Вставьте прямые ссылки files.catbox.moe — по одной на строку. Для каждой ссылки укажите путь в формате: URL | папка/имя-файла.spine</p>
-<textarea id="catboxLinks" rows="4" placeholder="https://files.catbox.moe/project-a.spine | source-a/project-a.spine&#10;https://files.catbox.moe/project-b.spine | source-b/project-b.spine"></textarea>
+<p>Вставьте прямые ссылки files.catbox.moe — по одной на строку. Поддерживаются .spine, .json, .skel и связанные atlas/изображения. Формат: URL | папка/имя-файла.ext</p>
+<textarea id="catboxLinks" rows="4" placeholder="https://files.catbox.moe/project-a.spine | source-a/project-a.spine&#10;https://files.catbox.moe/project-b.json | source-b/project-b.json"></textarea>
 <button id="importCatbox" class="button secondary" type="button">Импортировать ссылки через локальный API</button>
 </div>
 </section>
