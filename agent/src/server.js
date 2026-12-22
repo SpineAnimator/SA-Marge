@@ -7,6 +7,7 @@ import {createHash, randomBytes, randomInt, randomUUID, timingSafeEqual} from "n
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {safeRelativePath, findImageDuplicates, buildImportArgs} from "./core.js";
+import {createPairingGuard} from "./pairing.js";
 
 const execFileAsync = promisify(execFile);
 const ROOT = path.join(os.tmpdir(), "sa-marge-local-agent");
@@ -18,8 +19,7 @@ const ALLOWED = new Set([".spine",".png",".jpg",".jpeg",".webp",".gif",".bmp",".
 const PAIR_CODE = String(randomInt(100000, 1000000));
 const TOKEN = randomBytes(32).toString("hex");
 const jobs = new Map();
-let paired = false;
-let pairAttempts = 0;
+const pairing = createPairingGuard(PAIR_CODE);
 
 function send(res, status, data, headers={}) {
   res.writeHead(status, {"content-type":"application/json; charset=utf-8", "cache-control":"no-store", ...headers});
@@ -136,12 +136,15 @@ const server=http.createServer(async(req,res)=>{
     if (!["127.0.0.1","localhost","[::1]"].includes(host)) return send(res,403,{error:{code:"HOST_DENIED",message:"Loopback host required"}});
     if (req.method==="OPTIONS") {res.writeHead(204);return res.end();}
     const url=new URL(req.url,"http://127.0.0.1");
-    if (req.method==="GET" && url.pathname==="/v1/health") return send(res,200,{name:"SA-Marge Local Agent",version:"0.1.0",paired,platform:process.platform,remoteView:{required:true,connected:false,reason:"Symbiotyc RemoteView connector is not available in this build"}});
+    if (req.method==="GET" && url.pathname==="/v1/health") return send(res,200,{name:"SA-Marge Local Agent",version:"0.1.0",paired:pairing.paired,platform:process.platform,remoteView:{required:true,connected:false,reason:"Symbiotyc RemoteView connector is not available in this build"}});
     if (req.method==="POST" && url.pathname==="/v1/pair") {
-      if (paired) return send(res,409,{error:{code:"ALREADY_PAIRED",message:"Agent is already paired"}});
+      if (pairing.paired) return send(res,409,{error:{code:"ALREADY_PAIRED",message:"Agent is already paired"}});
+      if (pairing.locked) return send(res,429,{error:{code:"PAIRING_LOCKED",message:"Too many invalid pairing attempts. Restart the local agent to issue a new one-time code."}});
       const body=await jsonBody(req);
-      if (String(body.code||"")!==PAIR_CODE) return send(res,401,{error:{code:"PAIRING_FAILED",message:"Invalid one-time pairing code"}});
-      paired=true;
+      const result=pairing.verify(body.code);
+      if (result.status==="invalid") return send(res,401,{error:{code:"PAIRING_FAILED",message:"Invalid one-time pairing code"}});
+      if (result.status==="locked") return send(res,429,{error:{code:"PAIRING_LOCKED",message:"Too many invalid pairing attempts. Restart the local agent to issue a new one-time code."}});
+      if (result.status==="already-paired") return send(res,409,{error:{code:"ALREADY_PAIRED",message:"Agent is already paired"}});
       return send(res,200,{token:TOKEN});
     }
     if (!paired || !authorized(req)) return send(res,401,{error:{code:"UNAUTHORIZED",message:"Pair this local agent first"}});
