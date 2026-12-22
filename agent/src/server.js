@@ -143,6 +143,7 @@ async function mergeJob(job) {
   for (const bone of merged.json.bones) if (bone.parent && !boneNames.has(bone.parent)) throw new Error("Unified merge validation failed: missing parent bone "+bone.parent);
   for (const slot of merged.json.slots) if (!boneNames.has(slot.bone)) throw new Error("Unified merge validation failed: slot references missing bone "+slot.bone);
   const outputDir=path.join(job.dir,"output");
+  await fs.rm(outputDir,{recursive:true,force:true});
   await fs.mkdir(outputDir,{recursive:true});
   const outputJson=path.join(outputDir,"SA-Marge-unified-skeleton.json");
   await fs.writeFile(outputJson,JSON.stringify(merged.json,null,2));
