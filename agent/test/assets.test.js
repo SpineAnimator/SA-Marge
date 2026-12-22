@@ -79,3 +79,17 @@ test("does not borrow an image from a different source project when a local atta
   assert.equal(plan.missing[0].project, "alpha/project.spine");
   assert.equal(plan.projects[1].json.skins[0].attachments.slot.body.path, "beta__images__body.png");
 });
+
+
+test("keeps distinct source paths distinct when legacy path flattening would collide", () => {
+  const projects = [
+    project("a/project.spine", {first:{type:"region",path:"b__c"}}),
+    project("a__b/project.spine", {second:{type:"region",path:"c"}})
+  ];
+  const plan = planAttachmentAssets(projects, ["a/b__c.png", "a__b/c.png"]);
+  assert.equal(plan.missing.length, 0);
+  assert.equal(plan.copies.length, 2);
+  assert.notEqual(plan.copies[0].outputPath, plan.copies[1].outputPath);
+  assert.equal(plan.projects[0].json.skins[0].attachments.slot.first.path, plan.copies[0].outputPath);
+  assert.equal(plan.projects[1].json.skins[0].attachments.slot.second.path, plan.copies[1].outputPath);
+});
