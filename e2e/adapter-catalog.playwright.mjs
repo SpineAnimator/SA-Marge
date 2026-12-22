@@ -178,9 +178,18 @@ try {
   const offlinePage = await offlineContext.newPage();
   await offlinePage.route("https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js", route =>
     route.fulfill({status: 200, contentType: "application/javascript", body: "window.JSZip = function () {};"}));
-  await offlinePage.route(REGISTRY_URL, route => route.abort("failed"));
+  let redirectTargetRequested = false;
+  await offlinePage.route(REGISTRY_URL, route => route.fulfill({
+    status: 302,
+    headers: {"location": "https://evil.invalid/redirected-registry.json"}
+  }));
+  await offlinePage.route("https://evil.invalid/**", async route => {
+    redirectTargetRequested = true;
+    await route.fulfill({status: 200, contentType: "application/json", body: "{}"});
+  });
   await offlinePage.goto(BASE_URL, {waitUntil: "domcontentloaded"});
   await offlinePage.getByText("Каталог временно недоступен", {exact: false}).waitFor();
+  assert.equal(redirectTargetRequested, false, "redirect:error must prevent requests to redirect targets");
   assert.equal(await offlinePage.locator("#merge").count(), 1, "merger must remain present when catalogue is offline");
   assert.equal(await offlinePage.locator("#folders").count(), 1, "folder intake must remain available when catalogue is offline");
   await offlineContext.close();
