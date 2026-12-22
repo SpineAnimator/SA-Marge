@@ -86,6 +86,7 @@ test("maps constraint targets according to constraint type when bone and slot na
 
   const second = makeProject("Second", "target", "follow");
   second.json.slots = [{name:"target", bone:"root"}];
+  second.json.skins = {};
   second.json.ik = [{name:"aim-ik", bones:["target"], target:"target"}];
   second.json.path = [{name:"follow-path", bones:["target"], target:"target"}];
 
