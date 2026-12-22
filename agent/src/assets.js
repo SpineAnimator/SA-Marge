@@ -53,7 +53,14 @@ export function planAttachmentAssets(projects, assetPaths) {
       let matches = assets.filter(asset => candidates.includes(asset));
       if (!matches.length) {
         const stem = basenameWithoutExtension(record.requested);
-        matches = assets.filter(asset => basenameWithoutExtension(asset) === stem && IMAGE_EXTENSIONS.includes(path.posix.extname(asset).toLowerCase()));
+        const sourceDirectory = path.posix.dirname(normalize(project.sourcePath || ""));
+        const scopedAssets = sourceDirectory && sourceDirectory !== "."
+          ? assets.filter(asset => asset.startsWith(sourceDirectory + "/"))
+          : assets;
+        matches = scopedAssets.filter(asset => basenameWithoutExtension(asset) === stem && IMAGE_EXTENSIONS.includes(path.posix.extname(asset).toLowerCase()));
+        if (!matches.length && scopedAssets.length !== assets.length) {
+          matches = assets.filter(asset => basenameWithoutExtension(asset) === stem && IMAGE_EXTENSIONS.includes(path.posix.extname(asset).toLowerCase()));
+        }
       }
       matches = [...new Set(matches)];
       if (matches.length !== 1) {
