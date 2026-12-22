@@ -177,15 +177,16 @@ test("HTTP native merge normalizes sources, resolves atlas assets and packages o
     assert.equal(mergedResponse.status,200,mergedText);
     const result = JSON.parse(mergedText);
 
-    assert.equal(result.status,"UNIFIED_JSON_SKELETON_PASS");
-    assert.equal(result.skeletonCount,1);
-    assert.equal(result.sourceSkeletonCount,2);
-    assert.equal(result.nativeProjectCreated,true);
-    assert.equal(result.atlasPacked,true);
-    assert.equal(result.attachmentImagesResolved,2);
-    assert.equal(result.validation.oneRoot,true);
-    assert.equal(result.validation.attachmentPathsResolved,true);
-    assert.deepEqual(result.atlasPages,["SA-Marge.png"]);
+    const report = result.report;
+    assert.equal(report.status,"UNIFIED_JSON_SKELETON_PASS");
+    assert.equal(report.skeletonCount,1);
+    assert.equal(report.sourceSkeletonCount,2);
+    assert.equal(report.nativeProjectCreated,true);
+    assert.equal(report.atlasPacked,true);
+    assert.equal(report.attachmentImagesResolved,2);
+    assert.equal(report.validation.oneRoot,true);
+    assert.equal(report.validation.attachmentPathsResolved,true);
+    assert.deepEqual(report.atlasPages,["SA-Marge.png"]);
 
     const download = await fetch(agent.baseUrl+"/v1/jobs/"+job.id+"/download",{
       headers:{authorization:"Bearer "+token}
