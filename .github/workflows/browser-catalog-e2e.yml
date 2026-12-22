@@ -21,8 +21,10 @@ jobs:
           node-version: 22
       - name: Run unit and contract tests
         run: npm test
-      - name: Check application syntax
-        run: node --check app.js
+      - name: Check application and local-agent syntax
+        run: node --check app.js && node --check agent/src/server.js
+      - name: Run local-agent tests
+        run: cd agent && npm test
       - name: Install pinned Playwright
         run: npm install --no-save --no-package-lock playwright@1.56.1
       - name: Install Chromium
