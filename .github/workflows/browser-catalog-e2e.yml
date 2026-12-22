@@ -19,6 +19,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Run unit and contract tests
+        run: npm test
+      - name: Check application syntax
+        run: node --check app.js
       - name: Install pinned Playwright
         run: npm install --no-save --no-package-lock playwright@1.56.1
       - name: Install Chromium
