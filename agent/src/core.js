@@ -21,8 +21,8 @@ export function findImageDuplicates(files) {
 }
 export function buildImportArgs(projectFiles, outputFile) {
   if (!Array.isArray(projectFiles) || projectFiles.length < 2) throw new Error("At least two .spine projects are required");
-  if (!projectFiles.every(file => typeof file === "string" && file.toLowerCase().endsWith(".spine"))) {
-    throw new Error("Only native .spine project files can be imported by this operation");
+  if (!projectFiles.every(file => typeof file === "string" && [".spine",".json",".skel"].includes(path.extname(file).toLowerCase()))) {
+    throw new Error("Only .spine, .json or .skel skeleton inputs can be imported by this operation");
   }
   const args = [];
   for (const input of projectFiles) args.push("-i", input, "-o", outputFile, "-r");
