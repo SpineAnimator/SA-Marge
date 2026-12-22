@@ -44,10 +44,15 @@ export function parseAdapterRegistry(value) {
   ) {
     throw new Error("Adapter registry identity does not match the pinned node");
   }
+  const updateDate = typeof value.updatedAt === "string"
+    ? new Date(value.updatedAt + "T00:00:00.000Z")
+    : null;
   if (
     typeof value.updatedAt !== "string" ||
     !/^\d{4}-\d{2}-\d{2}$/.test(value.updatedAt) ||
-    Number.isNaN(Date.parse(value.updatedAt + "T00:00:00Z"))
+    !updateDate ||
+    Number.isNaN(updateDate.getTime()) ||
+    updateDate.toISOString().slice(0, 10) !== value.updatedAt
   ) {
     throw new Error("Invalid adapter registry update date");
   }
