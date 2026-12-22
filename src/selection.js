@@ -13,7 +13,7 @@ export function groupSpineFolderFiles(files) {
     const group = groups.get(folderName);
     group.files.push(file);
     const lower = file.name.toLowerCase();
-    if (lower.endsWith(".spine")) group.spineFiles.push(file);
+    if (lower.endsWith(".spine") || lower.endsWith(".skel")) group.spineFiles.push(file);
     else if (isImageFile(file.name)) group.images.push(file);
     else if (lower.endsWith(".json")) group.jsonFiles.push(file);
   }
