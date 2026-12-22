@@ -22,30 +22,36 @@ function mapNamed(items, used, projectIndex, {roots = false} = {}) {
 function renameObjectKeys(value, map) {
   return Object.fromEntries(Object.entries(object(value)).map(([key, item]) => [map.get(key) || key, item]));
 }
-function rewriteConstraint(source, boneMap, slotMap) {
+function rewriteConstraint(source, boneMap, slotMap, type) {
   const item = clone(source);
   if (item.bone) item.bone = boneMap.get(item.bone) || item.bone;
   if (item.target) {
-    const mapped = slotMap.get(item.target) || boneMap.get(item.target);
-    if (mapped) item.target = mapped;
+    const targetMap = type === "path" ? slotMap : boneMap;
+    item.target = targetMap.get(item.target) || item.target;
   }
   if (item.root) item.root = boneMap.get(item.root) || item.root;
   if (Array.isArray(item.bones)) item.bones = item.bones.map(name => boneMap.get(name) || name);
   return item;
 }
-function rewriteWeightedVertices(vertices, worldVerticesLength, boneIndexMap) {
-  if (!Array.isArray(vertices) || vertices.length === worldVerticesLength * 2) return vertices;
+function rewriteWeightedVertices(vertices, unweightedLength, boneIndexMap, label = "weighted attachment") {
+  if (!Array.isArray(vertices)) return vertices;
+  if (!Number.isInteger(unweightedLength) || unweightedLength < 0) {
+    throw new Error("Невозможно определить формат вершин для " + label + ": отсутствует корректная геометрия.");
+  }
+  if (vertices.length === unweightedLength) return vertices;
   const result = [...vertices];
   let cursor = 0;
   while (cursor < result.length) {
     const count = Number(result[cursor]);
     if (!Number.isInteger(count) || count < 1 || cursor + 1 + count * 4 > result.length) {
-      throw new Error("Некорректный weighted mesh: невозможно безопасно переназначить индексы костей.");
+      throw new Error("Некорректный " + label + ": невозможно безопасно переназначить индексы костей.");
     }
     cursor++;
     for (let i = 0; i < count; i++) {
       const oldIndex = Number(result[cursor]);
-      if (!boneIndexMap.has(oldIndex)) throw new Error("Weighted mesh ссылается на отсутствующий индекс кости: " + oldIndex);
+      if (!Number.isInteger(oldIndex) || !boneIndexMap.has(oldIndex)) {
+        throw new Error("Weighted attachment ссылается на отсутствующий индекс кости: " + oldIndex);
+      }
       result[cursor] = boneIndexMap.get(oldIndex);
       cursor += 4;
     }
@@ -60,8 +66,17 @@ function rewriteAttachments(attachments, slotMap, skinMap, boneIndexMap) {
       const attachment = clone(raw);
       if (attachment && typeof attachment === "object") {
         if (attachment.skin) attachment.skin = skinMap.get(attachment.skin) || attachment.skin;
-        if (attachment.type === "mesh" || attachment.type === "linkedmesh" || attachment.type === "weightedmesh") {
-          if (Array.isArray(attachment.vertices)) attachment.vertices = rewriteWeightedVertices(attachment.vertices, Number(attachment.worldVerticesLength) || 0, boneIndexMap);
+        if (attachment.type === "mesh") {
+          if (Array.isArray(attachment.vertices)) {
+            const uvLength = Array.isArray(attachment.uvs) ? attachment.uvs.length : -1;
+            attachment.vertices = rewriteWeightedVertices(attachment.vertices, uvLength, boneIndexMap, "weighted mesh");
+          }
+        } else if (["boundingbox", "path", "clipping"].includes(attachment.type)) {
+          if (Array.isArray(attachment.vertices)) {
+            const vertexCount = Number(attachment.vertexCount);
+            const unweightedLength = Number.isInteger(vertexCount) && vertexCount >= 0 ? vertexCount * 2 : -1;
+            attachment.vertices = rewriteWeightedVertices(attachment.vertices, unweightedLength, boneIndexMap, "weighted " + attachment.type);
+          }
         }
       }
       mapped[attachmentName] = attachment;
@@ -77,8 +92,8 @@ function rewriteSkin(source, skinMap, boneMap, slotMap, constraintMaps, boneInde
   if (Array.isArray(skin.bones)) skin.bones = skin.bones.map(name => boneMap.get(name) || name);
   for (const type of ["ik", "transform", "path", "physics"]) {
     if (Array.isArray(skin[type])) skin[type] = skin[type].map(item => {
-      const rewritten = rewriteConstraint(item, boneMap, slotMap);
-      if (rewritten.name) rewritten.name = constraintMaps.get(type)?.get(rewritten.name) || rewritten.name;
+      const rewritten = rewriteConstraint(item, boneMap, slotMap, type);
+      if (rewritten.name) rewritten.name = constraintMaps[type]?.get(rewritten.name) || rewritten.name;
       return rewritten;
     });
   }
@@ -126,18 +141,71 @@ function validateSource(project, index) {
     }
   }
   const skinSource = Array.isArray(source.skins) ? source.skins : Object.entries(object(source.skins)).map(([name, attachments]) => ({name, attachments}));
+  const skinsByName = new Map(skinSource.filter(skin => skin?.name).map(skin => [skin.name, skin]));
   for (const skin of skinSource) {
     if (Array.isArray(skin.bones)) for (const name of skin.bones) if (!bones.has(name)) fail("skin «" + skin.name + "» references missing bone: " + name);
     for (const type of ["ik", "transform", "path", "physics"]) for (const item of list(skin[type])) {
       if (!constraintNames[type].has(item.name)) fail("skin «" + skin.name + "» references missing " + type + " constraint: " + item.name);
     }
-    for (const slotName of Object.keys(object(skin.attachments))) if (!slots.has(slotName)) fail("skin «" + skin.name + "» references missing slot: " + slotName);
+    for (const [slotName, attachments] of Object.entries(object(skin.attachments))) {
+      if (!slots.has(slotName)) fail("skin «" + skin.name + "» references missing slot: " + slotName);
+      for (const [attachmentName, attachment] of Object.entries(object(attachments))) {
+        if (attachment?.type !== "linkedmesh" || !attachment.parent) continue;
+        const parentSkinName = attachment.skin || skin.name;
+        const parentSkin = skinsByName.get(parentSkinName);
+        if (!parentSkin) fail("linked mesh «" + attachmentName + "» references missing parent skin: " + parentSkinName);
+        const parentAttachment = object(object(parentSkin.attachments)[slotName])[attachment.parent];
+        if (!parentAttachment) fail("linked mesh «" + attachmentName + "» references missing parent attachment: " + attachment.parent);
+        if (parentAttachment.type !== "mesh" && parentAttachment.type !== "weightedmesh") fail("linked mesh «" + attachmentName + "» parent is not a mesh: " + attachment.parent);
+      }
+    }
   }
   for (const [animationName, animation] of Object.entries(object(source.animations))) {
     for (const name of Object.keys(object(animation.bones))) if (!bones.has(name)) fail("animation «" + animationName + "» references missing bone timeline: " + name);
     for (const name of Object.keys(object(animation.slots))) if (!slots.has(name)) fail("animation «" + animationName + "» references missing slot timeline: " + name);
+    for (const frame of list(animation.drawOrder)) {
+      for (const offset of list(frame?.offsets)) {
+        if (offset?.slot && !slots.has(offset.slot)) {
+          fail("animation «" + animationName + "» draw order references missing slot: " + offset.slot);
+        }
+      }
+    }
+    const eventNames = new Set(Object.keys(object(source.events)));
+    for (const frame of list(animation.events)) {
+      if (frame?.name && !eventNames.has(frame.name)) {
+        fail("animation «" + animationName + "» event timeline references missing event: " + frame.name);
+      }
+    }
+    for (const [slotName, timelines] of Object.entries(object(animation.slots))) {
+      const availableAttachments = new Set();
+      for (const skin of skinSource) {
+        for (const attachmentName of Object.keys(object(object(skin.attachments)[slotName]))) availableAttachments.add(attachmentName);
+      }
+      for (const frame of list(object(timelines).attachment)) {
+        if (frame?.name != null && !availableAttachments.has(frame.name)) {
+          fail("animation «" + animationName + "» attachment timeline references missing attachment: " + frame.name);
+        }
+      }
+    }
     for (const type of ["ik", "transform", "path", "physics"]) for (const name of Object.keys(object(animation[type]))) {
       if (!constraintNames[type].has(name)) fail("animation «" + animationName + "» references missing " + type + " constraint: " + name);
+    }
+    if (animation.deform) {
+      for (const [skinName, slotTimelines] of Object.entries(object(animation.deform))) {
+        const skin = skinsByName.get(skinName);
+        if (!skin) fail("animation «" + animationName + "» deform references missing skin: " + skinName);
+        for (const [slotName, attachmentTimelines] of Object.entries(object(slotTimelines))) {
+          const slotAttachments = object(object(skin.attachments)[slotName]);
+          if (!slots.has(slotName) || !Object.keys(slotAttachments).length) {
+            fail("animation «" + animationName + "» deform references missing slot: " + slotName);
+          }
+          for (const attachmentName of Object.keys(object(attachmentTimelines))) {
+            if (!Object.hasOwn(slotAttachments, attachmentName)) {
+              fail("animation «" + animationName + "» deform references missing attachment: " + attachmentName);
+            }
+          }
+        }
+      }
     }
   }
 }
@@ -167,7 +235,7 @@ export function mergeSkeletons(projects) {
     for (const slot of list(source.slots)) output.slots.push({...clone(slot), name: slotMap.get(slot.name) || slot.name, bone: boneMap.get(slot.bone) || slot.bone});
     for (const type of ["ik", "transform", "path", "physics"]) if (Array.isArray(source[type])) {
       output[type] = [...list(output[type]), ...source[type].map(item => {
-        const rewritten = rewriteConstraint(item, boneMap, slotMap);
+        const rewritten = rewriteConstraint(item, boneMap, slotMap, type);
         rewritten.name = constraintMaps[type].get(item.name) || item.name;
         return rewritten;
       })];
