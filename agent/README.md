@@ -35,7 +35,7 @@ Native inputs are normalized through Spine CLI 4.3.26 before structural merging:
 
 The adapter and orchestration are covered by tests using a controlled fake CLI process. Those tests prove argument ordering, format normalization and output creation logic; they do **not** prove compatibility against an installed licensed Spine Editor. A real local Spine 4.3.26 run is still required.
 
-**Texture handling is incomplete.** Source assets are preserved in the archive and exact duplicate images are reported, but attachment path rewriting and atlas repacking are not yet implemented. The generated project may therefore need asset-path repair before all attachments render. Do not treat CLI project creation or project-info output as a successful visual round-trip. The Symbiotyc RemoteView integration is also not connected in this development build.
+**Texture handling is partially implemented.** Region/mesh image paths are resolved first relative to the source project folder and then by unique basename. Resolved images are copied to the unified project's images/ folder and attachment paths are rewritten to collision-safe filenames. Missing or ambiguous references reject the merge. Atlas-only region references are not extracted from .atlas files yet; atlas repacking, region-name remapping and visual Editor validation remain pending. Do not treat CLI project creation or project-info output as a successful visual round-trip. The Symbiotyc RemoteView integration is also not connected in this development build.
 
 ## Tests
 
