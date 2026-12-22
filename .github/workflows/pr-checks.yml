@@ -1,7 +1,7 @@
 name: SA-Marge PR checks
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feat/**]
   push:
     branches: [feat/**, fix/**]
 permissions:
