@@ -67,6 +67,6 @@ test("rewrites modern skin metadata, deform slots, draw order, and weighted mesh
 });
 test("rejects malformed weighted mesh data rather than emitting broken bone references", () => {
   const a=makeProject("A","arm","idle"), b=makeProject("B","leg","walk");
-  a.json.skins={default:{body:{mesh:{type:"mesh",worldVerticesLength:1,vertices:[2,0]}}}};
+  a.json.skins={default:{body:{mesh:{type:"mesh",worldVerticesLength:1,vertices:[2,0,0,0,1]}}}};
   assert.throws(()=>mergeSkeletons([a,b]),/weighted mesh/i);
 });
