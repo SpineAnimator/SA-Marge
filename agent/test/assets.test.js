@@ -67,3 +67,15 @@ test("scopes atlas-region basename resolution to each source project directory",
   assert.equal(plan.projects[0].json.skins[0].attachments.slot.hero.path, "alpha__.atlas-unpacked__hero.png");
   assert.equal(plan.projects[1].json.skins[0].attachments.slot.hero.path, "beta__.atlas-unpacked__hero.png");
 });
+
+
+test("does not borrow an image from a different source project when a local attachment is missing", () => {
+  const projects = [
+    project("alpha/project.spine", {body:{type:"region",path:"images/body"}}),
+    project("beta/project.spine", {body:{type:"region",path:"images/body"}})
+  ];
+  const plan = planAttachmentAssets(projects, ["beta/images/body.png"]);
+  assert.equal(plan.missing.length, 1);
+  assert.equal(plan.missing[0].project, "alpha/project.spine");
+  assert.equal(plan.projects[1].json.skins[0].attachments.slot.body.path, "beta__images__body.png");
+});
