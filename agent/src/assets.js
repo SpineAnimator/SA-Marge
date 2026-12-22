@@ -15,7 +15,6 @@ function candidatesFor(sourcePath, attachmentPath) {
   const candidates = new Set();
   for (const name of names) {
     candidates.add(path.posix.normalize(path.posix.join(directory === "." ? "" : directory, name)));
-    candidates.add(path.posix.normalize(name));
   }
   return [...candidates];
 }
@@ -58,7 +57,7 @@ export function planAttachmentAssets(projects, assetPaths) {
           ? assets.filter(asset => asset.startsWith(sourceDirectory + "/"))
           : assets;
         matches = scopedAssets.filter(asset => basenameWithoutExtension(asset) === stem && IMAGE_EXTENSIONS.includes(path.posix.extname(asset).toLowerCase()));
-        if (!matches.length && scopedAssets.length !== assets.length) {
+        if (!matches.length && projects.length === 1 && scopedAssets.length !== assets.length) {
           matches = assets.filter(asset => basenameWithoutExtension(asset) === stem && IMAGE_EXTENSIONS.includes(path.posix.extname(asset).toLowerCase()));
         }
       }
@@ -68,7 +67,7 @@ export function planAttachmentAssets(projects, assetPaths) {
           project:project.name || project.sourcePath || "Project " + (projectIndex + 1),
           skin:record.skinName,slot:record.slotName,attachment:record.attachmentName,
           requested:record.requested,
-          reason:matches.length ? "ambiguous image match: " + matches.join(", ") : "no matching image file; atlas-region extraction is not implemented"
+          reason:matches.length ? "ambiguous image match: " + matches.join(", ") : "no matching image file after source-relative and atlas extraction lookup"
         });
         continue;
       }
