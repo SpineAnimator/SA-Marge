@@ -81,11 +81,11 @@ test("remaps all four skin-scoped constraint families when duplicate identifiers
   const a = makeProject("A", "arm", "idle");
   const b = makeProject("B", "arm", "idle");
   const types = ["ik", "transform", "path", "physics"];
+  a.json.skins = [{name:"default", attachments:{body:{}}}];
+  b.json.skins = [{name:"default", attachments:{body:{}}}];
   for (const type of types) {
     a.json[type] = [{name:"aim", bones:["arm"], target:"root"}];
     b.json[type] = [{name:"aim", bones:["arm"], target:"root"}];
-    a.json.skins = a.json.skins || [{name:"default", attachments:{body:{}}}];
-    b.json.skins = b.json.skins || [{name:"default", attachments:{body:{}}}];
     a.json.skins[0][type] = [{name:"aim"}];
     b.json.skins[0][type] = [{name:"aim"}];
   }
