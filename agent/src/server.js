@@ -116,12 +116,21 @@ async function mergeJob(job) {
       });
       if (!related.length) continue;
       const atlasPath=path.join(job.dir,atlas.path);
-      const outputDirectory=path.join(job.dir,"work","atlas-unpacked",String(atlasIndex));
-      const files=await unpackAtlas({
-        cli,atlasPath,imagesDirectory:path.dirname(atlasPath),outputDirectory,
-        projectPaths:related.map(project=>project.projectPath)
-      });
-      extractedImagePaths.push(...files.map(file=>path.relative(job.dir,file)));
+      const groups=new Map();
+      for (const project of related) {
+        const sourceDirectory=path.posix.dirname(String(project.sourcePath||"").replaceAll("\\","/"));
+        const group=groups.get(sourceDirectory)||[];
+        group.push(project);
+        groups.set(sourceDirectory,group);
+      }
+      for (const [sourceDirectory,group] of groups) {
+        const outputDirectory=path.join(job.dir,sourceDirectory,".sa-marge-atlas-unpacked",String(atlasIndex));
+        const files=await unpackAtlas({
+          cli,atlasPath,imagesDirectory:path.dirname(atlasPath),outputDirectory,
+          projectPaths:group.map(project=>project.projectPath)
+        });
+        extractedImagePaths.push(...files.map(file=>path.relative(job.dir,file)));
+      }
     }
   }
   const assetPlan=planAttachmentAssets(inputs,[...imageItems.map(item=>item.path),...extractedImagePaths]);
