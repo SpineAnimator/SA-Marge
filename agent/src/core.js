@@ -20,7 +20,7 @@ export function findImageDuplicates(files) {
   return [...groups.values()].filter(group => group.length > 1);
 }
 export function buildImportArgs(projectFiles, outputFile) {
-  if (!Array.isArray(projectFiles) || projectFiles.length < 2) throw new Error("At least two .spine projects are required");
+  if (!Array.isArray(projectFiles) || projectFiles.length < 2) throw new Error("At least two skeleton inputs are required");
   if (!projectFiles.every(file => typeof file === "string" && [".spine",".json",".skel"].includes(path.extname(file).toLowerCase()))) {
     throw new Error("Only .spine, .json or .skel skeleton inputs can be imported by this operation");
   }
