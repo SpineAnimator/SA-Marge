@@ -62,6 +62,10 @@ test("ignores malformed and duplicate entries and bounds untrusted text fields",
   assert.equal(result.adapters.length, 0);
 });
 
+test("rejects impossible calendar dates", () => {
+  assert.throws(() => parseAdapterRegistry(registry([], {updatedAt: "2026-02-31"})), /update date/i);
+});
+
 test("rejects oversized or malformed manifest payload structures", () => {
   assert.throws(() => parseAdapterRegistry(null), /object/i);
   assert.throws(() => parseAdapterRegistry(registry().adapters), /object/i);
