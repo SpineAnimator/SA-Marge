@@ -76,3 +76,44 @@ test("rejects source skeletons with dangling bone parents before merging", () =>
   a.json.bones[1].parent = "missing-parent";
   assert.throws(() => mergeSkeletons([a, makeProject("B", "leg", "walk")]), /missing parent bone/i);
 });
+
+test("maps constraint targets according to constraint type when bone and slot names collide", () => {
+  const first = makeProject("First", "arm", "idle");
+  first.json.bones = [{name:"root"}];
+  first.json.slots = [{name:"target", bone:"root"}];
+  first.json.skins = {};
+  first.json.animations = {};
+
+  const second = makeProject("Second", "target", "follow");
+  second.json.slots = [{name:"target", bone:"root"}];
+  second.json.ik = [{name:"aim-ik", bones:["target"], target:"target"}];
+  second.json.path = [{name:"follow-path", bones:["target"], target:"target"}];
+
+  const result = mergeSkeletons([first, second]).json;
+  assert.equal(result.ik[0].target, "target", "IK target must resolve to the renamed bone");
+  assert.equal(result.path[0].target, "target_2", "Path target must resolve to the renamed slot");
+});
+
+test("rejects duplicate slot names before reference maps become ambiguous", () => {
+  const project = makeProject("Duplicate slots", "arm", "idle");
+  project.json.slots.push({name:"body", bone:"root"});
+  assert.throws(() => mergeSkeletons([project, makeProject("Other", "leg", "walk")]), /duplicate.*slot|slot.*duplicate/i);
+});
+
+test("rejects duplicate names in constraint arrays", () => {
+  const project = makeProject("Duplicate constraints", "arm", "idle");
+  project.json.ik = [
+    {name:"aim", bones:["arm"], target:"root"},
+    {name:"aim", bones:["arm"], target:"root"}
+  ];
+  assert.throws(() => mergeSkeletons([project, makeProject("Other", "leg", "walk")]), /duplicate.*ik|ik.*duplicate/i);
+});
+
+test("rejects duplicate skin names before linked-mesh skin references become ambiguous", () => {
+  const project = makeProject("Duplicate skins", "arm", "idle");
+  project.json.skins = [
+    {name:"default", attachments:{}},
+    {name:"default", attachments:{}}
+  ];
+  assert.throws(() => mergeSkeletons([project, makeProject("Other", "leg", "walk")]), /duplicate.*skin|skin.*duplicate/i);
+});
