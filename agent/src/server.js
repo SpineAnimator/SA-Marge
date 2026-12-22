@@ -8,6 +8,7 @@ import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {safeRelativePath, findImageDuplicates, buildImportArgs} from "./core.js";
 import {downloadCatboxFile} from "./catbox.js";
+import {mergeSkeletons} from "../../src/merger.js";
 
 const execFileAsync = promisify(execFile);
 const ROOT = path.join(os.tmpdir(), "sa-marge-local-agent");
@@ -81,51 +82,53 @@ async function createJob(body) {
 async function mergeJob(job) {
   const missing=job.manifest.filter(item=>!item.uploaded);
   if (missing.length) throw new Error("Files are still missing: "+missing.map(x=>x.path).slice(0,5).join(", "));
-  const projects=job.manifest.filter(item=>[".spine",".json",".skel"].includes(path.extname(item.path).toLowerCase())).map(item=>path.join(job.dir,item.path));
+  const skeletonItems=job.manifest.filter(item=>[".spine",".json",".skel"].includes(path.extname(item.path).toLowerCase()));
+  if (skeletonItems.length<2) throw Object.assign(new Error("At least two skeleton inputs are required"),{status:422});
+  if (skeletonItems.some(item=>path.extname(item.path).toLowerCase()!==".json")) {
+    throw Object.assign(new Error("UNIFIED_MERGE_UNAVAILABLE: structural one-skeleton merge is currently enabled for Spine JSON exports only. Native .spine and binary .skel are accepted for intake but will not be passed through CLI import as a false unified merge."),{status:422,code:"UNIFIED_MERGE_UNAVAILABLE"});
+  }
+  job.status="MERGING";
+  const inputs=[];
+  for (const item of skeletonItems) {
+    const file=path.join(job.dir,item.path);
+    let json;
+    try { json=JSON.parse(await fs.readFile(file,"utf8")); }
+    catch { throw Object.assign(new Error("Invalid Spine JSON: "+item.path),{status:422}); }
+    inputs.push({name:item.path,json});
+  }
+  const merged=mergeSkeletons(inputs);
+  const rootBones=merged.json.bones.filter(bone=>!bone.parent);
+  const boneNames=new Set(merged.json.bones.map(bone=>bone.name));
+  if (rootBones.length!==1 || rootBones[0].name!=="root") throw new Error("Unified merge validation failed: output must contain exactly one root bone.");
+  for (const bone of merged.json.bones) if (bone.parent && !boneNames.has(bone.parent)) throw new Error("Unified merge validation failed: missing parent bone "+bone.parent);
+  for (const slot of merged.json.slots) if (!boneNames.has(slot.bone)) throw new Error("Unified merge validation failed: slot references missing bone "+slot.bone);
   const outputDir=path.join(job.dir,"output");
   await fs.mkdir(outputDir,{recursive:true});
-  const outputProject=path.join(outputDir,"SA-Marge-merged.spine");
-  const cli=process.env.SPINE_CLI || "/Applications/Spine.app/Contents/MacOS/Spine";
-  await fs.access(cli);
-  const versionResult=await run(cli,["-v"],120000);
-  const cliVersion=(versionResult.stdout+" "+versionResult.stderr).trim();
-  if (!/4\.3\.26/.test(cliVersion)) throw new Error("Spine CLI 4.3.26 is required. Detected: "+(cliVersion.slice(0,180)||"unknown version"));
-  job.status="MERGING";
-  const args=buildImportArgs(projects,outputProject);
-  const cliResult=await run(cli,args);
-  const stat=await fs.stat(outputProject);
-  if (!stat.isFile() || stat.size===0) throw new Error("Spine CLI did not produce a valid project file");
-  job.status="VERIFYING";
-  const info=await run(cli,["-i",outputProject],120000);
-  const imageFiles=job.manifest.filter(item=>[".png",".jpg",".jpeg",".webp",".gif",".bmp",".tga"].includes(path.extname(item.path).toLowerCase()));
-  const duplicates=findImageDuplicates(job.manifest.filter(item=>imageFiles.some(img=>img.path===item.path)));
+  const outputJson=path.join(outputDir,"SA-Marge-unified-skeleton.json");
+  await fs.writeFile(outputJson,JSON.stringify(merged.json,null,2));
+  const assetItems=job.manifest.filter(item=>![".spine",".json",".skel"].includes(path.extname(item.path).toLowerCase()));
+  const imageItems=assetItems.filter(item=>[".png",".jpg",".jpeg",".webp",".gif",".bmp",".tga"].includes(path.extname(item.path).toLowerCase()));
+  const duplicates=findImageDuplicates(imageItems);
   const assetRoot=path.join(outputDir,"source-assets");
   await fs.mkdir(assetRoot,{recursive:true});
-  for (const item of job.manifest) {
-    if ([".spine",".json",".skel"].includes(path.extname(item.path).toLowerCase())) continue;
-    const source=path.join(job.dir,item.path);
-    const destination=path.join(assetRoot,item.path);
+  for (const item of assetItems) {
+    const source=path.join(job.dir,item.path), destination=path.join(assetRoot,item.path);
     await fs.mkdir(path.dirname(destination),{recursive:true});
     await fs.copyFile(source,destination);
   }
   const report={
-    status:"CLI_IMPORT_AND_PROJECT_INFO_PASS",
-    spineCli:cli,
-    spineVersion:cliVersion,
-    importedProjects:projects.map(file=>path.basename(file)),
-    outputProject:path.basename(outputProject),
-    sourceAssetFiles:imageFiles.length,
-    identicalImageGroups:duplicates,
-    imagePolicy:"Original image files are preserved. Duplicate hashes are reported, not deleted or path-rewritten.",
-    atlasPolicy:"Atlas repacking is not automatic in this build; validate image paths and pack settings in Spine Editor 4.3.26.",
-    cliInfo:info.stdout.slice(0,12000),
-    cliLog:cliResult.stdout.slice(0,12000)
+    status:"UNIFIED_JSON_SKELETON_PASS",skeletonCount:1,sourceSkeletonCount:skeletonItems.length,
+    sourceFiles:skeletonItems.map(item=>item.path),outputProject:path.basename(outputJson),
+    bones:merged.json.bones.length,slots:merged.json.slots.length,skins:merged.json.skins.length,
+    animations:Object.keys(merged.json.animations).length,sourceAssetFiles:imageItems.length,
+    identicalImageGroups:duplicates,warnings:merged.warnings,manifest:merged.manifest,
+    validation:{oneRoot:true,parentReferences:true,slotBoneReferences:true},
+    nativeFormats:"Native .spine and binary .skel structural merge is not implemented; those formats are not reported as merged."
   };
   await fs.writeFile(path.join(outputDir,"merge-report.json"),JSON.stringify(report,null,2));
   const zipPath=path.join(job.dir,"SA-Marge-merged-project.zip");
   await run("/usr/bin/ditto",["-c","-k","--sequesterRsrc","--keepParent",outputDir,zipPath],120000);
-  job.status="COMPLETED";
-  job.result={downloadUrl:"/v1/jobs/"+job.id+"/download",report};
+  job.status="COMPLETED";job.result={downloadUrl:"/v1/jobs/"+job.id+"/download",report};
   return job.result;
 }
 
