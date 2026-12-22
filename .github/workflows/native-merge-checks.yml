@@ -52,5 +52,7 @@ jobs:
           node --check agent/src/catbox.js
           node --check agent/src/spine-cli.js
           node --check agent/src/pairing.js
+      - name: Install ZIP inspection tools
+        run: sudo apt-get update && sudo apt-get install -y zip unzip
       - name: Run local-agent tests with fake CLI only
         run: cd agent && npm test
