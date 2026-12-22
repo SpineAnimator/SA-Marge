@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import net from "node:net";
 import {fileURLToPath} from "node:url";
+import {createHash} from "node:crypto";
 
 const AGENT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SERVER_PATH = path.join(AGENT_ROOT, "src", "server.js");
@@ -146,7 +147,7 @@ test("HTTP native merge normalizes sources, resolves atlas assets and packages o
     const manifest = files.map(item=>({
       path:item.path,
       size:item.data.length,
-      sha256:(await import("node:crypto")).createHash("sha256").update(item.data).digest("hex")
+      sha256:createHash("sha256").update(item.data).digest("hex")
     }));
 
     const created = await fetch(agent.baseUrl+"/v1/jobs",{
@@ -172,8 +173,9 @@ test("HTTP native merge normalizes sources, resolves atlas assets and packages o
       method:"POST",
       headers:{authorization:"Bearer "+token}
     });
-    assert.equal(mergedResponse.status,200,await mergedResponse.text());
-    const result = await mergedResponse.json();
+    const mergedText = await mergedResponse.text();
+    assert.equal(mergedResponse.status,200,mergedText);
+    const result = JSON.parse(mergedText);
 
     assert.equal(result.status,"UNIFIED_JSON_SKELETON_PASS");
     assert.equal(result.skeletonCount,1);
