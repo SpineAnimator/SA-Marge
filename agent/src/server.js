@@ -18,7 +18,8 @@ const ALLOWED = new Set([".spine",".png",".jpg",".jpeg",".webp",".gif",".bmp",".
 const PAIR_CODE = String(randomInt(100000, 1000000));
 const TOKEN = randomBytes(32).toString("hex");
 const jobs = new Map();
-let paired = false;\nlet pairAttempts = 0;
+let paired = false;
+let pairAttempts = 0;
 
 function send(res, status, data, headers={}) {
   res.writeHead(status, {"content-type":"application/json; charset=utf-8", "cache-control":"no-store", ...headers});
