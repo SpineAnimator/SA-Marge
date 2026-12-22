@@ -11,12 +11,12 @@ const makeProject = (name, boneName, animationName) => ({
     animations: {[animationName]: {bones: {[boneName]: {rotate: [{time: 0, angle: 10}]}}}}
   }
 });
-test("namespaces colliding bones, slots and animation names", () => {
+test("automatically renames only colliding bones, slots and animation names", () => {
   const result = mergeSkeletons([makeProject("A", "arm", "idle"), makeProject("B", "arm", "idle")]);
-  assert.deepEqual(result.json.bones.map(bone => bone.name), ["root", "p1_arm", "p2_arm"]);
-  assert.deepEqual(result.json.slots.map(slot => slot.name), ["p1_body", "p2_body"]);
-  assert.ok(result.json.animations.p1_idle.bones.p1_arm);
-  assert.ok(result.json.animations.p2_idle.bones.p2_arm);
+  assert.deepEqual(result.json.bones.map(bone => bone.name), ["root", "p1_root", "arm", "p2_root", "arm_2"]);
+  assert.deepEqual(result.json.slots.map(slot => slot.name), ["body", "body_2"]);
+  assert.ok(result.json.animations.idle.bones.arm);
+  assert.ok(result.json.animations.idle_2.bones.arm_2);
 });
 test("does not mutate input projects", () => {
   const input = [makeProject("A", "leg", "walk"), makeProject("B", "wing", "fly")];
@@ -59,11 +59,11 @@ test("rewrites modern skin metadata, deform slots, draw order, and weighted mesh
   const result=mergeSkeletons([a,b]).json;
   assert.deepEqual(result.skins.map(s=>s.name),["default","default_2"]);
   assert.deepEqual(result.skins[1].bones,["arm_2"]);
-  assert.deepEqual(result.skins[0].attachments.p1_body.mesh.vertices,[1,2,0,0,1]);
-  assert.deepEqual(result.skins[1].attachments.p2_body.mesh.vertices,[1,4,0,0,1]);
-  assert.ok(result.animations.idle.deform.default.p1_body);
-  assert.ok(result.animations.idle_2.deform.default_2.p2_body);
-  assert.equal(result.animations.idle_2.drawOrder[0].offsets[0].slot,"p2_body");
+  assert.deepEqual(result.skins[0].attachments.body.mesh.vertices,[1,2,0,0,1]);
+  assert.deepEqual(result.skins[1].attachments.body_2.mesh.vertices,[1,4,0,0,1]);
+  assert.ok(result.animations.idle.deform.default.body);
+  assert.ok(result.animations.idle_2.deform.default_2.body_2);
+  assert.equal(result.animations.idle_2.drawOrder[0].offsets[0].slot,"body_2");
 });
 test("rejects malformed weighted mesh data rather than emitting broken bone references", () => {
   const a=makeProject("A","arm","idle"), b=makeProject("B","leg","walk");
