@@ -45,7 +45,7 @@ test("does not increment failed attempts or expose the code after lockout", () =
 });
 
 test("validates the expected code and attempt limit configuration", () => {
-  assert.throws(() => createPairingGuard("12345"), /six-digit/i);
+  assert.throws(() => createPairingGuard("12345"), /six digits/i);
   assert.throws(() => createPairingGuard("123456", {maxAttempts:0}), /maxAttempts/i);
   assert.throws(() => createPairingGuard("123456", {maxAttempts:100}), /maxAttempts/i);
 });
