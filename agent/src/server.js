@@ -147,7 +147,7 @@ const server=http.createServer(async(req,res)=>{
       if (result.status==="already-paired") return send(res,409,{error:{code:"ALREADY_PAIRED",message:"Agent is already paired"}});
       return send(res,200,{token:TOKEN});
     }
-    if (!paired || !authorized(req)) return send(res,401,{error:{code:"UNAUTHORIZED",message:"Pair this local agent first"}});
+    if (!pairing.paired || !authorized(req)) return send(res,401,{error:{code:"UNAUTHORIZED",message:"Pair this local agent first"}});
     if (req.method==="POST" && url.pathname==="/v1/jobs") {
       const job=await createJob(await jsonBody(req));
       return send(res,201,{id:job.id,status:job.status,files:job.manifest.length});
