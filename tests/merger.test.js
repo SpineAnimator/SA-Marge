@@ -183,3 +183,21 @@ test("rejects event timelines that reference undefined event data", () => {
   a.json.animations.idle.events = [{time:0,name:"undefined-event"}];
   assert.throws(() => mergeSkeletons([a,b]), /event timeline.*undefined-event/i);
 });
+
+
+test("rejects draw-order offsets that reference a missing slot", () => {
+  const a = makeProject("A", "arm", "idle");
+  const b = makeProject("B", "leg", "walk");
+  a.json.animations.idle.drawOrder = [{time:0, offsets:[{slot:"ghost-slot", offset:1}]}];
+  assert.throws(() => mergeSkeletons([a,b]), /draw order.*ghost-slot/i);
+});
+
+test("preserves draw-order offsets and frame payload while remapping slot names", () => {
+  const a = makeProject("A", "arm", "idle");
+  const b = makeProject("B", "leg", "walk");
+  a.json.animations.idle.drawOrder = [{time:0.5, offsets:[{slot:"body", offset:2, extra:"keep"}]}];
+  b.json.animations.walk.drawOrder = [{time:1, offsets:[{slot:"body", offset:-1, extra:"also-keep"}]}];
+  const result = mergeSkeletons([a,b]).json;
+  assert.deepEqual(result.animations.idle.drawOrder, [{time:0.5, offsets:[{slot:"body", offset:2, extra:"keep"}]}]);
+  assert.deepEqual(result.animations.walk.drawOrder, [{time:1, offsets:[{slot:"body_2", offset:-1, extra:"also-keep"}]}]);
+});
