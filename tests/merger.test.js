@@ -76,3 +76,17 @@ test("rejects source skeletons with dangling bone parents before merging", () =>
   a.json.bones[1].parent = "missing-parent";
   assert.throws(() => mergeSkeletons([a, makeProject("B", "leg", "walk")]), /missing parent bone/i);
 });
+
+test("renames skin-scoped constraint references along with global constraint identifiers", () => {
+  const a = makeProject("A", "arm", "idle");
+  const b = makeProject("B", "arm", "idle");
+  a.json.ik = [{name:"aim", bones:["arm"], target:"root"}];
+  b.json.ik = [{name:"aim", bones:["arm"], target:"root"}];
+  a.json.skins = [{name:"default", ik:[{name:"aim"}], attachments:{body:{}}}];
+  b.json.skins = [{name:"default", ik:[{name:"aim"}], attachments:{body:{}}}];
+
+  const result = mergeSkeletons([a,b]).json;
+
+  assert.equal(result.skins[0].ik[0].name, "aim");
+  assert.equal(result.skins[1].ik[0].name, "aim_2");
+});
