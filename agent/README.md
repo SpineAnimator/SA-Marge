@@ -27,9 +27,15 @@ Requests are restricted to loopback and the production Pages origin. File paths 
 
 ## Merge semantics and current limits
 
-The service requires Spine CLI version 4.3.26 and at least two `.spine` files. It imports each source project into one output project with the documented `-i source -o target -r` CLI operation, then runs Spine's project-info command against the result. The original asset tree is included in the ZIP. Byte-identical image files are detected by SHA-256 and reported, but are not deleted or renamed: rewriting image paths without verifying mesh/attachment references would risk corrupting projects.
+Native inputs are normalized through Spine CLI 4.3.26 before structural merging:
+- `.spine` projects are exported to runtime JSON using `-i project.spine -o export-folder -e json`.
+- Binary `.skel` inputs are imported into a temporary project using `-i input.skel -o temporary.spine -r`, then exported to JSON.
+- JSON inputs are parsed directly.
+- All resulting skeleton JSON documents are structurally merged into exactly one skeleton, then imported into a new `SA-Marge-unified.spine` project using `-i merged.json -o output.spine -r SA-Marge`. The CLI project-info command is run against that output.
 
-**This is not yet a production-complete texture merge.** The current service does not repack atlases or prove that every imported attachment resolves to the intended image path. A real Spine Editor 4.3.26 open-and-inspect test is required before calling the result production-ready. The remote Symbiotyc RemoteView integration is also not connected in this development build.
+The adapter and orchestration are covered by tests using a controlled fake CLI process. Those tests prove argument ordering, format normalization and output creation logic; they do **not** prove compatibility against an installed licensed Spine Editor. A real local Spine 4.3.26 run is still required.
+
+**Texture handling is incomplete.** Source assets are preserved in the archive and exact duplicate images are reported, but attachment path rewriting and atlas repacking are not yet implemented. The generated project may therefore need asset-path repair before all attachments render. Do not treat CLI project creation or project-info output as a successful visual round-trip. The Symbiotyc RemoteView integration is also not connected in this development build.
 
 ## Tests
 
