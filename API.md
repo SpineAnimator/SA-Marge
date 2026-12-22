@@ -41,7 +41,9 @@ The agent downloads the files locally, enforces the same per-file and per-job li
 
 The required output contract is exactly one Spine skeleton containing all imported bones, slots, skins, attachments, constraints, events and animations. Duplicate identifiers must be deterministically renamed and every reference in setup data and animation timelines must be rewritten. The result must be reopened and validated with the target Spine Editor/CLI version.
 
-**Important current boundary:** the existing native CLI import path can combine projects into one .spine container, but may retain multiple skeletons. It must not be reported as satisfying the one-skeleton contract. A structural merge stage for native .spine and binary .skel inputs, including attachment/atlas reference rewriting, is still required before enabling production unified-merge status. JSON merging must preserve all Spine 4.3 skin metadata and constraint references; the existing JSON merger is not yet a complete implementation of that contract.
+**Implemented:** JSON-only jobs run a structural merge that emits exactly one skeleton with one synthetic root, all source bones, slots, skins, constraints, events and animations. Duplicate names are deterministically suffixed and references are remapped; weighted-mesh bone indices are rewritten for the new combined bone array. The agent verifies one root and valid parent/slot-bone references before packaging.
+
+**Not yet implemented:** native `.spine` and binary `.skel` structural merging. These formats are accepted by intake, but any job containing them is rejected at merge time. The agent must not use CLI import as a substitute for a one-skeleton merge. Atlas repacking, texture path reconciliation and a real Spine Editor 4.3.26 round-trip test remain required before production acceptance.
 
 ## Catbox upload of results
 
