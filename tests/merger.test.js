@@ -50,8 +50,8 @@ test("produces one root and remaps all duplicated identifiers and references", (
 });
 test("rewrites modern skin metadata, deform slots, draw order, and weighted mesh bone indices", () => {
   const a=makeProject("A","arm","idle"), b=makeProject("B","arm","idle");
-  a.json.skins=[{name:"default",bones:["arm"],attachments:{body:{mesh:{type:"mesh",worldVerticesLength:1,vertices:[1,1,0,0,1]}}}}];
-  b.json.skins=[{name:"default",bones:["arm"],attachments:{body:{mesh:{type:"mesh",worldVerticesLength:1,vertices:[1,1,0,0,1]}}}}];
+  a.json.skins=[{name:"default",bones:["arm"],attachments:{body:{mesh:{type:"mesh",uvs:[0,0],vertices:[1,1,0,0,1]}}}}];
+  b.json.skins=[{name:"default",bones:["arm"],attachments:{body:{mesh:{type:"mesh",uvs:[0,0],vertices:[1,1,0,0,1]}}}}];
   a.json.animations.idle.drawOrder=[{time:0,offsets:[{slot:"body",offset:1}]}];
   a.json.animations.idle.deform={default:{body:{mesh:[{time:0,vertices:[1]}]}}};
   b.json.animations.idle.drawOrder=[{time:0,offsets:[{slot:"body",offset:1}]}];
@@ -67,7 +67,7 @@ test("rewrites modern skin metadata, deform slots, draw order, and weighted mesh
 });
 test("rejects malformed weighted mesh data rather than emitting broken bone references", () => {
   const a=makeProject("A","arm","idle"), b=makeProject("B","leg","walk");
-  a.json.skins={default:{body:{mesh:{type:"mesh",worldVerticesLength:1,vertices:[2,0,0,0,1]}}}};
+  a.json.skins={default:{body:{mesh:{type:"mesh",uvs:[0,0],vertices:[2,0,0,0,1]}}}};
   assert.throws(()=>mergeSkeletons([a,b]),/weighted mesh/i);
 });
 
