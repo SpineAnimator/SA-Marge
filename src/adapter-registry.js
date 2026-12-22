@@ -1,4 +1,4 @@
-const REGISTRY_URL = "https://raw.githubusercontent.com/SpineAnimator/tools-adapter/496ed9855e4ddffae3637d85f339c94b850a2a8b/adapter-registry.json";
+const REGISTRY_URL = "https://raw.githubusercontent.com/SpineAnimator/tools-adapter/4d53d0f8c05715d932f323b62b65fbce786ebc85/adapter-registry.json";
 const MAX_REGISTRY_BYTES = 64 * 1024;
 
 const FIXED_LINKS = Object.freeze({
