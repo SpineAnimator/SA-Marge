@@ -107,3 +107,18 @@ test("rejects linked meshes whose parent attachment cannot be resolved in the re
   a.json.skins = [{name:"default", attachments:{body:{linked:{type:"linkedmesh", parent:"missingParent", skin:"default"}}}}];
   assert.throws(() => mergeSkeletons([a,b]), /linked mesh.*missingParent/i);
 });
+
+
+test("preserves linked mesh parent attachment and remaps an explicit parent skin name", () => {
+  const a = makeProject("A", "arm", "idle");
+  const b = makeProject("B", "leg", "walk");
+  for (const project of [a, b]) {
+    project.json.skins = [{name:"default", attachments:{body:{base:{type:"mesh", worldVerticesLength:2, uvs:[0,0,1,1], triangles:[0,1,0], vertices:[0,0,1,1]}, linked:{type:"linkedmesh", parent:"base", skin:"default", deform:true}}}}];
+  }
+  const result = mergeSkeletons([a,b]).json;
+  const linked = result.skins[1].attachments.body_2.linked;
+  assert.equal(linked.parent, "base");
+  assert.equal(linked.skin, "default_2");
+  assert.deepEqual(result.skins[1].attachments.body_2.base.uvs, [0,0,1,1]);
+  assert.deepEqual(result.skins[1].attachments.body_2.base.triangles, [0,1,0]);
+});
