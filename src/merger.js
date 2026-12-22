@@ -151,6 +151,23 @@ function validateSource(project, index) {
     for (const type of ["ik", "transform", "path", "physics"]) for (const name of Object.keys(object(animation[type]))) {
       if (!constraintNames[type].has(name)) fail("animation «" + animationName + "» references missing " + type + " constraint: " + name);
     }
+    if (animation.deform) {
+      for (const [skinName, slotTimelines] of Object.entries(object(animation.deform))) {
+        const skin = skinsByName.get(skinName);
+        if (!skin) fail("animation «" + animationName + "» deform references missing skin: " + skinName);
+        for (const [slotName, attachmentTimelines] of Object.entries(object(slotTimelines))) {
+          const slotAttachments = object(object(skin.attachments)[slotName]);
+          if (!slots.has(slotName) || !Object.keys(slotAttachments).length) {
+            fail("animation «" + animationName + "» deform references missing slot: " + slotName);
+          }
+          for (const attachmentName of Object.keys(object(attachmentTimelines))) {
+            if (!Object.hasOwn(slotAttachments, attachmentName)) {
+              fail("animation «" + animationName + "» deform references missing attachment: " + attachmentName);
+            }
+          }
+        }
+      }
+    }
   }
 }
 export function mergeSkeletons(projects) {
