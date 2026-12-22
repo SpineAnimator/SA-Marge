@@ -101,6 +101,46 @@ function rewriteAnimation(source, maps) {
   }
   return animation;
 }
+function validateSource(project, index) {
+  const source = project?.json;
+  const label = project?.name || "Project " + (index + 1);
+  const bones = new Set(list(source?.bones).map(item => item?.name).filter(Boolean));
+  const slots = new Set(list(source?.slots).map(item => item?.name).filter(Boolean));
+  const fail = message => { throw new Error("В проекте «" + label + "»: " + message); };
+  if (bones.size !== list(source?.bones).length) fail("обнаружены отсутствующие или повторяющиеся имена костей.");
+  for (const bone of list(source?.bones)) {
+    if (bone.parent && !bones.has(bone.parent)) fail("missing parent bone: " + bone.parent);
+  }
+  for (const slot of list(source?.slots)) {
+    if (!slot?.name || !slots.has(slot.name)) fail("обнаружен слот без имени.");
+    if (!bones.has(slot.bone)) fail("slot «" + slot.name + "» references missing bone: " + slot.bone);
+  }
+  const constraintNames = {};
+  for (const type of ["ik", "transform", "path", "physics"]) {
+    constraintNames[type] = new Set(list(source[type]).map(item => item?.name).filter(Boolean));
+    for (const item of list(source[type])) {
+      for (const name of [...list(item.bones), ...(item.bone ? [item.bone] : []), ...(item.root ? [item.root] : [])]) {
+        if (!bones.has(name)) fail(type + " constraint references missing bone: " + name);
+      }
+      if (item.target && !bones.has(item.target) && !slots.has(item.target)) fail(type + " constraint references missing target: " + item.target);
+    }
+  }
+  const skinSource = Array.isArray(source.skins) ? source.skins : Object.entries(object(source.skins)).map(([name, attachments]) => ({name, attachments}));
+  for (const skin of skinSource) {
+    if (Array.isArray(skin.bones)) for (const name of skin.bones) if (!bones.has(name)) fail("skin «" + skin.name + "» references missing bone: " + name);
+    for (const type of ["ik", "transform", "path", "physics"]) for (const item of list(skin[type])) {
+      if (!constraintNames[type].has(item.name)) fail("skin «" + skin.name + "» references missing " + type + " constraint: " + item.name);
+    }
+    for (const slotName of Object.keys(object(skin.attachments))) if (!slots.has(slotName)) fail("skin «" + skin.name + "» references missing slot: " + slotName);
+  }
+  for (const [animationName, animation] of Object.entries(object(source.animations))) {
+    for (const name of Object.keys(object(animation.bones))) if (!bones.has(name)) fail("animation «" + animationName + "» references missing bone timeline: " + name);
+    for (const name of Object.keys(object(animation.slots))) if (!slots.has(name)) fail("animation «" + animationName + "» references missing slot timeline: " + name);
+    for (const type of ["ik", "transform", "path", "physics"]) for (const name of Object.keys(object(animation[type]))) {
+      if (!constraintNames[type].has(name)) fail("animation «" + animationName + "» references missing " + type + " constraint: " + name);
+    }
+  }
+}
 export function mergeSkeletons(projects) {
   if (!Array.isArray(projects) || projects.length < 2) throw new Error("Добавьте минимум два Spine JSON-скелета.");
   const output = {skeleton: {spine: "4.3.26", width: 0, height: 0}, bones: [{name: "root"}], slots: [], skins: [], animations: {}};
