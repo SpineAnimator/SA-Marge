@@ -219,17 +219,18 @@ test("preserves unweighted mesh XY vertices when remapping bone indices", () => 
 test("remaps weighted bounding box, path, and clipping bone indices", () => {
   const a = makeProject("A", "arm", "idle");
   const b = makeProject("B", "leg", "walk");
+  const weightedVertices = count => Array.from({length:count}, (_, i) => [1,1, i*2, i*2+1,1]).flat();
   a.json.skins = [{
     name:"default",
     attachments:{body:{
-      bounds:{type:"boundingbox", vertexCount:1, vertices:[1,1,2,3,1]},
-      curve:{type:"path", vertexCount:1, vertices:[1,1,4,5,1]},
-      clip:{type:"clipping", vertexCount:1, vertices:[1,1,6,7,1]}
+      bounds:{type:"boundingbox", vertexCount:3, vertices:weightedVertices(3)},
+      curve:{type:"path", vertexCount:4, vertices:weightedVertices(4)},
+      clip:{type:"clipping", vertexCount:3, vertices:weightedVertices(3)}
     }}
   }];
   const result = mergeSkeletons([a,b]).json;
   const attachments = result.skins[0].attachments.body;
-  assert.deepEqual(attachments.bounds.vertices, [1,2,2,3,1]);
-  assert.deepEqual(attachments.curve.vertices, [1,2,4,5,1]);
-  assert.deepEqual(attachments.clip.vertices, [1,2,6,7,1]);
+  assert.deepEqual(attachments.bounds.vertices, weightedVertices(3).map((value, i) => i % 5 === 1 ? 2 : value));
+  assert.deepEqual(attachments.curve.vertices, weightedVertices(4).map((value, i) => i % 5 === 1 ? 2 : value));
+  assert.deepEqual(attachments.clip.vertices, weightedVertices(3).map((value, i) => i % 5 === 1 ? 2 : value));
 });
