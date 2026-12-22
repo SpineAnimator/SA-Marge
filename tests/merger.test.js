@@ -28,3 +28,45 @@ test("rejects fewer than two skeletons and malformed input", () => {
   assert.throws(() => mergeSkeletons([]), /минимум два/);
   assert.throws(() => mergeSkeletons([makeProject("A", "arm", "idle"), {name: "broken", json: {}}]), /bones/);
 });
+
+test("produces one root and remaps all duplicated identifiers and references", () => {
+  const a = makeProject("A", "arm", "idle");
+  const b = makeProject("B", "arm", "idle");
+  a.json.ik = [{name:"aim", bones:["arm"], target:"root"}];
+  b.json.ik = [{name:"aim", bones:["arm"], target:"root"}];
+  a.json.events = {footstep:{int:1}};
+  b.json.events = {footstep:{int:2}};
+  a.json.animations.idle.events = [{time:0,name:"footstep"}];
+  b.json.animations.idle.events = [{time:0,name:"footstep"}];
+  const result = mergeSkeletons([a,b]).json;
+  assert.equal(result.bones.filter(bone => !bone.parent).length, 1);
+  assert.deepEqual(result.bones.map(bone=>bone.name),["root","p1_root","arm","p2_root","arm_2"]);
+  assert.equal(result.ik[0].bones[0],"arm");
+  assert.equal(result.ik[1].bones[0],"arm_2");
+  assert.ok(result.events.footstep);
+  assert.ok(result.events.footstep_2);
+  assert.equal(result.animations.idle.events[0].name,"footstep");
+  assert.equal(result.animations.idle_2.events[0].name,"footstep_2");
+});
+test("rewrites modern skin metadata, deform slots, draw order, and weighted mesh bone indices", () => {
+  const a=makeProject("A","arm","idle"), b=makeProject("B","arm","idle");
+  a.json.skins=[{name:"default",bones:["arm"],attachments:{body:{mesh:{type:"mesh",worldVerticesLength:1,vertices:[1,1,0,0,1]}}}}];
+  b.json.skins=[{name:"default",bones:["arm"],attachments:{body:{mesh:{type:"mesh",worldVerticesLength:1,vertices:[1,1,0,0,1]}}}}];
+  a.json.animations.idle.drawOrder=[{time:0,offsets:[{slot:"body",offset:1}]}];
+  a.json.animations.idle.deform={default:{body:{mesh:[{time:0,vertices:[1]}]}}};
+  b.json.animations.idle.drawOrder=[{time:0,offsets:[{slot:"body",offset:1}]}];
+  b.json.animations.idle.deform={default:{body:{mesh:[{time:0,vertices:[1]}]}}};
+  const result=mergeSkeletons([a,b]).json;
+  assert.deepEqual(result.skins.map(s=>s.name),["default","default_2"]);
+  assert.deepEqual(result.skins[1].bones,["arm_2"]);
+  assert.deepEqual(result.skins[0].attachments.p1_body.mesh.vertices,[1,2,0,0,1]);
+  assert.deepEqual(result.skins[1].attachments.p2_body.mesh.vertices,[1,4,0,0,1]);
+  assert.ok(result.animations.idle.deform.default.p1_body);
+  assert.ok(result.animations.idle_2.deform.default_2.p2_body);
+  assert.equal(result.animations.idle_2.drawOrder[0].offsets[0].slot,"p2_body");
+});
+test("rejects malformed weighted mesh data rather than emitting broken bone references", () => {
+  const a=makeProject("A","arm","idle"), b=makeProject("B","leg","walk");
+  a.json.skins={default:{body:{mesh:{type:"mesh",worldVerticesLength:1,vertices:[2,0]}}}};
+  assert.throws(()=>mergeSkeletons([a,b]),/weighted mesh/i);
+});
