@@ -1,0 +1,56 @@
+name: SA-Marge native adapter checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/merger.js"
+      - "src/selection.js"
+      - "agent/src/**"
+      - "agent/test/**"
+      - "tests/**"
+      - "app.js"
+      - "index.html"
+      - "styles.css"
+      - ".github/workflows/native-merge-checks.yml"
+  push:
+    branches:
+      - "feat/native-*"
+    paths:
+      - "src/merger.js"
+      - "src/selection.js"
+      - "agent/src/**"
+      - "agent/test/**"
+      - "tests/**"
+      - "app.js"
+      - "index.html"
+      - "styles.css"
+      - ".github/workflows/native-merge-checks.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run root structural merge and selection contracts
+        run: npm test
+      - name: Check browser, local-agent and native adapter syntax
+        run: |
+          node --check app.js
+          node --check src/merger.js
+          node --check src/selection.js
+          node --check agent/src/server.js
+          node --check agent/src/assets.js
+          node --check agent/src/catbox.js
+          node --check agent/src/spine-cli.js
+          node --check agent/src/pairing.js
+      - name: Run local-agent tests with fake CLI only
+        run: cd agent && npm test
