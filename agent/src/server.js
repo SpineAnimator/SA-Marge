@@ -10,7 +10,7 @@ import {safeRelativePath, findImageDuplicates, buildImportArgs} from "./core.js"
 import {downloadCatboxFile} from "./catbox.js";
 import {mergeSkeletons} from "../../src/merger.js";
 import {planAttachmentAssets} from "./assets.js";
-import {assertSpineVersion, normalizeSkeletonInput, createUnifiedSpineProject} from "./spine-cli.js";
+import {assertSpineVersion, normalizeSkeletonInput, createUnifiedSpineProject, unpackAtlas, packUnifiedAtlas} from "./spine-cli.js";
 
 const execFileAsync = promisify(execFile);
 const ROOT = path.join(os.tmpdir(), "sa-marge-local-agent");
@@ -104,7 +104,27 @@ async function mergeJob(job) {
   if (inputs.length<2) throw Object.assign(new Error("The selected inputs produced fewer than two skeletons"),{status:422});
   const assetItems=job.manifest.filter(item=>![".spine",".json",".skel"].includes(path.extname(item.path).toLowerCase()));
   const imageItems=assetItems.filter(item=>[".png",".jpg",".jpeg",".webp",".gif",".bmp",".tga"].includes(path.extname(item.path).toLowerCase()));
-  const assetPlan=planAttachmentAssets(inputs,imageItems.map(item=>item.path));
+  const atlasItems=assetItems.filter(item=>item.path.toLowerCase().endsWith(".atlas") || item.path.toLowerCase().endsWith(".atlas.txt"));
+  const extractedImagePaths=[];
+  if (hasNative) {
+    for (let atlasIndex=0;atlasIndex<atlasItems.length;atlasIndex++) {
+      const atlas=atlasItems[atlasIndex];
+      const atlasDirectory=path.posix.dirname(atlas.path.replaceAll("\\","/"));
+      const related=inputs.filter(project=>{
+        const sourceDirectory=path.posix.dirname(String(project.sourcePath||"").replaceAll("\\","/"));
+        return sourceDirectory==="." || atlasDirectory===sourceDirectory || atlasDirectory.startsWith(sourceDirectory+"/");
+      });
+      if (!related.length) continue;
+      const atlasPath=path.join(job.dir,atlas.path);
+      const outputDirectory=path.join(job.dir,"work","atlas-unpacked",String(atlasIndex));
+      const files=await unpackAtlas({
+        cli,atlasPath,imagesDirectory:path.dirname(atlasPath),outputDirectory,
+        projectPaths:related.map(project=>project.projectPath)
+      });
+      extractedImagePaths.push(...files.map(file=>path.relative(job.dir,file)));
+    }
+  }
+  const assetPlan=planAttachmentAssets(inputs,[...imageItems.map(item=>item.path),...extractedImagePaths]);
   if (assetPlan.missing.length) throw Object.assign(new Error("Attachment images could not be resolved safely: "+assetPlan.missing.slice(0,5).map(item=>item.project+"/"+item.slot+"/"+item.attachment+" ("+item.reason+")").join("; ")),{status:422});
   const merged=mergeSkeletons(assetPlan.projects);
   merged.json.skeleton.images="images/";
@@ -117,8 +137,6 @@ async function mergeJob(job) {
   await fs.mkdir(outputDir,{recursive:true});
   const outputJson=path.join(outputDir,"SA-Marge-unified-skeleton.json");
   await fs.writeFile(outputJson,JSON.stringify(merged.json,null,2));
-  let nativeProject=null;
-  if (hasNative) nativeProject=await createUnifiedSpineProject({cli,jsonPath:outputJson,outputPath:path.join(outputDir,"SA-Marge-unified.spine")});
   const duplicates=findImageDuplicates(imageItems);
   const imagesRoot=path.join(outputDir,"images");
   await fs.mkdir(imagesRoot,{recursive:true});
@@ -133,16 +151,24 @@ async function mergeJob(job) {
     await fs.mkdir(path.dirname(destination),{recursive:true});
     await fs.copyFile(source,destination);
   }
+  let nativeProject=null, atlasResult=null;
+  if (hasNative) {
+    nativeProject=await createUnifiedSpineProject({cli,jsonPath:outputJson,outputPath:path.join(outputDir,"SA-Marge-unified.spine")});
+    if (assetPlan.copies.length) {
+      atlasResult=await packUnifiedAtlas({cli,imagesDirectory:imagesRoot,outputDirectory:outputDir,projectPath:nativeProject.projectPath});
+    }
+  }
   const report={
     status:"UNIFIED_JSON_SKELETON_PASS",skeletonCount:1,sourceSkeletonCount:inputs.length,
     sourceFiles:skeletonItems.map(item=>item.path),outputProject:nativeProject?path.basename(nativeProject.projectPath):path.basename(outputJson),
     nativeProjectCreated:Boolean(nativeProject),
-    textureStatus:"ATTACHMENT_PATHS_RECONCILED_ATLAS_REPACK_PENDING",
+    textureStatus:atlasResult?"ATTACHMENT_PATHS_RECONCILED_AND_ATLAS_PACKED":"ATTACHMENT_PATHS_RECONCILED_ATLAS_PACK_SKIPPED_OR_PENDING",
     attachmentImagesResolved:assetPlan.copies.length,
+    atlasPacked:Boolean(atlasResult),atlasFile:atlasResult?path.basename(atlasResult.atlasPath):null,atlasPages:atlasResult?.pages||[],
     bones:merged.json.bones.length,slots:merged.json.slots.length,skins:merged.json.skins.length,
     animations:Object.keys(merged.json.animations).length,sourceAssetFiles:imageItems.length,
     identicalImageGroups:duplicates,warnings:merged.warnings,manifest:merged.manifest,
-    validation:{oneRoot:true,parentReferences:true,slotBoneReferences:true},
+    validation:{oneRoot:true,parentReferences:true,slotBoneReferences:true,attachmentPathsResolved:true,atlasPacked:hasNative?Boolean(atlasResult):false},
     nativeFormats:hasNative?"Native .spine/.skel inputs were normalized through Spine CLI, structurally merged as JSON into one skeleton, and imported into a new .spine project.":"No native source formats were supplied.",
     spineCliInfo:nativeProject?.info||null
   };
