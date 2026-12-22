@@ -1,39 +1,56 @@
-# SA-Marge Local Agent (macOS)
+# SA-Marge Local Agent
 
-This is a development-stage loopback service. It has no third-party Node dependencies and requires Node.js 20+ and a licensed Spine Editor 4.3.26 installation.
+Development-stage macOS loopback service. Requires Node.js 20+ and a licensed Spine Editor/CLI 4.3.26 installation. It is not hosted and does not transfer project data to a remote SA-Marge server.
 
 ## Start
 
 From the repository root:
 
-```bash
+~~~bash
 node agent/src/server.js
-```
+~~~
 
-The process binds only to `127.0.0.1:43127` and prints a one-time six-digit pairing code to the local terminal. Enter that code in the SA-Marge page. The code can be used once. Five incorrect pairing attempts lock the current process and the API returns HTTP 429; restarting the agent generates a new random code and clears the in-memory lockout. After pairing, the page keeps the bearer token only for the current browser session.
+The agent binds only to 127.0.0.1:43127 and prints a one-time six-digit code to the local terminal. Use the code in the SA-Marge UI. Pairing allows one successful use; five invalid attempts lock the process with HTTP 429 until restart. Restart issues a fresh random code and clears the in-memory counter.
 
-Override the CLI path with `SPINE_CLI=/path/to/Spine` if the editor is installed outside `/Applications/Spine.app`.
+Override the CLI executable path with SPINE_CLI=/path/to/Spine.
 
 ## API
 
-- `GET /v1/health` — local status.
-- `POST /v1/pair` — one-time pairing.
-- `POST /v1/jobs` — create a manifest-bound job.
-- `PUT /v1/jobs/:id/file?path=...` — upload one file; size and SHA-256 are checked.
-- `POST /v1/jobs/:id/merge` — import all native projects sequentially using Spine CLI.
-- `GET /v1/jobs/:id/download` — retrieve the resulting ZIP.
+- GET /v1/health — unpaired local health and RemoteView status.
+- POST /v1/pair — one-time pairing; first four invalid attempts return 401, fifth and later return 429.
+- POST /v1/jobs — create a manifest-bound upload job.
+- PUT /v1/jobs/:id/file?path=... — upload one file with size and SHA-256 validation.
+- POST /v1/jobs/from-catbox — ingest direct Catbox file URLs (HTTPS files.catbox.moe, no redirects).
+- POST /v1/jobs/:id/merge — normalize skeletons, structurally merge, resolve assets, unpack source atlases, create the native project and pack a unified atlas.
+- GET /v1/jobs/:id/download — retrieve the resulting ZIP.
 
-Requests are restricted to loopback and the production Pages origin. File paths are relative and traversal/absolute paths are rejected. The CLI is invoked with argument arrays (not a shell command). Each file is limited to 128 MB and each job to 1 GB.
+All non-health operations require the bearer token returned by pairing. Paths are relative and traversal/absolute paths are rejected. CLI commands use argument arrays and are not passed through a shell. Per-file limit is 128 MiB and per-job limit is 1 GiB.
 
-## Merge semantics and current limits
+## Merge semantics
 
-The service requires Spine CLI version 4.3.26 and at least two `.spine` files. It imports each source project into one output project with the documented `-i source -o target -r` CLI operation, then runs Spine's project-info command against the result. The original asset tree is included in the ZIP. Byte-identical image files are detected by SHA-256 and reported, but are not deleted or renamed: rewriting image paths without verifying mesh/attachment references would risk corrupting projects.
+- .spine: exported to JSON through Spine CLI 4.3.26.
+- .skel: imported into a temporary project, then exported to JSON through Spine CLI 4.3.26.
+- .json: parsed directly as a Spine skeleton.
+- The normalized skeletons merge into one skeleton. Duplicate identifiers are remapped across bones, slots, skins, constraints, events, animations, deform timelines and weighted-mesh bone indices.
+- Attachment image paths are resolved source-relatively. Missing or ambiguous paths fail closed. Output texture names contain a source-path SHA-256 suffix to prevent collisions.
+- Source atlases are unpacked with originating project context; the final unified atlas is packed with the new project as mesh context.
+- The final merged JSON is imported into a new SA-Marge-unified.spine and inspected through CLI project-info before packaging.
 
-**This is not yet a production-complete texture merge.** The current service does not repack atlases or prove that every imported attachment resolves to the intended image path. A real Spine Editor 4.3.26 open-and-inspect test is required before calling the result production-ready. The remote Symbiotyc RemoteView integration is also not connected in this development build.
+Catbox files are downloaded locally, hashed locally and then enter the same manifest-bound job flow.
+
+## Security and acceptance
+
+The pairing lockout is process-local, not a persistent rate limiter. Bearer-token authorization remains required for jobs.
+
+The public UI refuses pairing while health reports remoteView.required=true and remoteView.connected=false. **Symbiotyc RemoteView is still required and is not available in this build. Do not bypass it.**
+
+The automated pipeline uses a controlled fake CLI. Its tests verify request handling, normalization argument order, atlas unpack/pack orchestration, image mapping, merge structure and ZIP contents. They do not prove compatibility with an installed licensed Spine Editor.
+
+Production acceptance still requires a real Spine Editor 4.3.26 open/save/close/reopen check, texture/atlas/mesh inspection and playback of all relevant animations, plus the mandatory RemoteView connection.
 
 ## Tests
 
-```bash
+~~~bash
 cd agent
 npm test
-```
+~~~

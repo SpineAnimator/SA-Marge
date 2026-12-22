@@ -29,3 +29,17 @@ test("supports repeated folder selection using relative path or last known folde
   ]);
   assert.deepEqual(groups.map(group => group.name), ["Third", "fourth"]);
 });
+
+test("groups binary .skel inputs as native skeleton files with their related textures", () => {
+  const groups = groupSpineFolderFiles([
+    file("hero.skel", "Hero/hero.skel"),
+    file("hero.atlas", "Hero/hero.atlas"),
+    file("body.png", "Hero/images/body.png"),
+    file("enemy.spine", "Enemy/enemy.spine")
+  ]);
+  assert.equal(groups.length, 2);
+  assert.deepEqual(groups[0].spineFiles.map(item => item.name), ["hero.skel"]);
+  assert.equal(groups[0].images.length, 1);
+  assert.ok(groups[0].files.some(item => item.name === "hero.atlas"));
+  assert.deepEqual(groups[1].spineFiles.map(item => item.name), ["enemy.spine"]);
+});

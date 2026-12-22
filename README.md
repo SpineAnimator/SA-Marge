@@ -1,40 +1,51 @@
 # SA-Marge — Spine Project Merger
 
-Browser UI for collecting multiple Spine project folders, their .spine files, images, atlases and optional JSON exports.
+SA-Marge combines multiple Spine skeleton inputs into one structural skeleton and, for native inputs, creates a new .spine project through the local licensed Spine CLI. The GitHub Pages UI does not execute desktop software or upload projects to a hosted merge service; files are sent only to the loopback agent on the user's Mac.
 
-## Selecting projects
-- Choose a project folder with **Add project folder**. The directory picker includes its nested images and other files.
-- Repeat the action to add another folder; earlier selections remain in the list.
-- ZIP archives can also be added.
-- JSON skeleton exports can be added separately.
+## Inputs
 
-## Current implementation boundary
-A Spine `.spine` project is a native editor project, not the Spine runtime JSON export format. The official Spine command-line tool can import project files and folders; a static GitHub Pages browser cannot execute the desktop Spine CLI. This version inventories selected .spine files and image assets but does not yet merge native .spine projects. Native project merging requires a local/authorized Spine CLI bridge.
+- Native Spine projects: .spine
+- Binary skeletons: .skel
+- Spine JSON exports: .json
+- Associated atlas and image assets: .atlas, .atlas.txt, PNG, JPG, WEBP, GIF, BMP and TGA.
 
-The existing **MERGE ALL** operation currently merges only Spine JSON skeleton exports. It does not yet consolidate duplicate images or repack atlas files. Do not treat its output as a complete native Spine project until validated in Spine Editor 4.3.26.
+Select complete project folders or ZIP archives so source skeletons stay associated with their original textures and atlas files. Standalone JSON files are supported as well.
+
+## Native merge pipeline
+
+For a native job, the local agent:
+
+1. Requires Spine CLI version 4.3.26.
+2. Exports each .spine project to JSON; imports each .skel into a temporary project and exports it to JSON; parses JSON inputs directly.
+3. Merges the resulting skeletons into one skeleton, deterministically renaming collisions and remapping bone, slot, skin, constraint, event, animation, deform and weighted-mesh references.
+4. Resolves each attachment image relative to its originating source project. Ambiguous or missing attachment images reject the job. Output image names use a deterministic source-path hash to prevent path-flattening collisions.
+5. Unpacks supplied source atlases with the originating project as mesh context, then packs a single output atlas with the final project as mesh context when resolved attachment images are available.
+6. Imports the merged JSON into a new SA-Marge-unified.spine, inspects the output through CLI project-info, writes merge-report.json, and packages a ZIP.
+
+Catbox ingestion accepts only direct HTTPS links on files.catbox.moe, does not follow redirects, computes hashes locally, and applies the same file/job limits as browser uploads.
+
+## Local agent security boundary
+
+The agent binds to 127.0.0.1:43127, accepts only the configured local/Pages origins, uses manifest-bound upload paths and SHA-256 checks, and invokes the CLI with argument arrays rather than shell strings. Files are limited to 128 MiB each and 1 GiB per job.
+
+Pairing uses a one-time six-digit code. Five incorrect attempts lock the running process and subsequent pairing requests return HTTP 429; restart creates a new code and resets the in-memory lockout. The bearer token remains in the current browser session.
+
+**Symbiotyc RemoteView remains mandatory and is not connected in this build.** The page checks /v1/health and refuses pairing while remoteView.required is true and remoteView.connected is false. Do not bypass this gate or replace RemoteView with another remote-control route.
+
+## Verification boundary
+
+CI exercises the structural merger, asset resolution, Catbox validation, Spine CLI argument orchestration, HTTP upload/merge/download flow and ZIP contents using a controlled fake CLI. This verifies program logic and orchestration only; it is not proof that a licensed Spine Editor accepted the generated project.
+
+Before marking a native output production-ready, it must be opened in licensed Spine Editor 4.3.26, saved, closed, reopened and inspected for skeleton structure, attachments, texture paths, atlas page/region data, mesh geometry/UVs and animation playback. That real-editor and RemoteView acceptance has **not** passed yet.
 
 ## Development
-Run `npm test`. GitHub Actions tests and deploys the static site to GitHub Pages on pushes to main.
 
+~~~bash
+npm test
+cd agent && npm test
+~~~
 
-## Native .spine local agent (development stage)
+The adapter discovery catalogue is read-only metadata, pinned to an immutable public registry revision. It cannot start jobs or invoke tools.
 
-A Node.js loopback agent now exists under `agent/`. The page can pair with it and transfer the selected project files to the local machine, where the agent requires Spine CLI 4.3.26 and imports native projects into a single output project. It is not a hosted service: source project files are sent to `127.0.0.1` on the same Mac.
-
-This is still a development integration, not a verified end-user installer. Starting the agent currently requires Node.js and a local process launch. It also does not yet repack atlases or validate every attachment-to-texture path. Exact duplicate images are detected and reported but not destructively deduplicated. Do not mark a native merge as production PASS until the output is opened and inspected in Spine Editor 4.3.26. Symbiotyc RemoteView is not connected in this build.
-
-See [agent/README.md](agent/README.md) for the local API, pairing, and limitations.
-
-
-## Public Tools Adapter catalogue
-
-SA-Marge displays a read-only discovery panel sourced from the immutable public Tools Adapter registry. The consumer validates the node/schema identity, known adapter IDs and bounded metadata, uses locally fixed destinations, and never executes remote commands or follows manifest-provided URLs. Registry failure does not disable the merger UI.
-
-The catalogue is informational only. It does not connect or authorize the local Spine CLI, RemoteView, or any provider adapter. Native project merge and real Spine Editor 4.3.26 acceptance remain separate development gates.
-
-Browser verification runs with:
-- `npm test` for the registry parser contract.
-- `npm install --no-save --no-package-lock playwright@1.56.1`
-- `npx playwright install --with-deps chromium`
-- `node e2e/adapter-catalog.playwright.mjs`
-
+See API.md, agent/README.md, and the Tools Adapter catalogue:
+https://spineanimator.github.io/tools-adapter/
