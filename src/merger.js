@@ -149,6 +149,7 @@ export function mergeSkeletons(projects) {
   projects.forEach((project, index) => {
     const source = project?.json;
     if (!source || !Array.isArray(source.bones) || !source.bones.length) throw new Error("В проекте «" + (project?.name || index + 1) + "» отсутствует корректный массив bones.");
+    validateSource(project, index);
     const sourceBoneNames = new Set(source.bones.map(item => item?.name).filter(Boolean));
     const boneMap = mapNamed(source.bones, used.bones, index, {roots: true});
     const slotMap = mapNamed(source.slots, used.slots, index);
