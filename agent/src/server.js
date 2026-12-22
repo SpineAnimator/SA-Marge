@@ -159,7 +159,6 @@ const server=http.createServer(async(req,res)=>{
         const ext=path.extname(relative).toLowerCase();
         if (!ALLOWED.has(ext)) throw Object.assign(new Error("Unsupported file type: "+ext),{status:422});
         const file=await downloadCatboxFile(entry.url);
-        if (path.extname(file.filename).toLowerCase()!==ext) throw Object.assign(new Error("File extension does not match destination path: "+relative),{status:422});
         total+=file.data.length;
         if (total>MAX_TOTAL) throw Object.assign(new Error("Catbox import exceeds 1 GB"),{status:413});
         downloaded.push({path:relative,data:file.data,sha256:createHash("sha256").update(file.data).digest("hex")});
