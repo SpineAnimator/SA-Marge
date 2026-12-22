@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {parseAdapterRegistry} from "../src/adapter-registry.js";
+import {loadAdapterRegistry, parseAdapterRegistry, adapterRegistrySource} from "../src/adapter-registry.js";
 
 const entry = (id, extra = {}) => ({
   id,
@@ -66,4 +66,26 @@ test("rejects oversized or malformed manifest payload structures", () => {
   assert.throws(() => parseAdapterRegistry(null), /object/i);
   assert.throws(() => parseAdapterRegistry(registry().adapters), /object/i);
   assert.throws(() => parseAdapterRegistry(registry([], {adapters: new Array(100)})), /adapter list/i);
+});
+
+test("loads only the immutable raw manifest with anonymous read-only fetch settings", async () => {
+  let requestUrl = "";
+  let requestOptions;
+  const loaded = await loadAdapterRegistry(async (url, options) => {
+    requestUrl = url;
+    requestOptions = options;
+    return {ok: true, status: 200, text: async () => JSON.stringify(registry())};
+  });
+  assert.equal(requestUrl, adapterRegistrySource);
+  assert.match(requestUrl, /tools-adapter\/496ed9855e4ddffae3637d85f339c94b850a2a8b\/adapter-registry\.json$/);
+  assert.equal(requestOptions.credentials, "omit");
+  assert.equal(requestOptions.redirect, "error");
+  assert.equal(loaded.adapters[0].id, "psd-to-spine-browser");
+});
+
+test("rejects a manifest body larger than 64 KiB", async () => {
+  await assert.rejects(
+    () => loadAdapterRegistry(async () => ({ok: true, status: 200, text: async () => " ".repeat(65537)})),
+    /64 KiB/i
+  );
 });
