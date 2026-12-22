@@ -122,3 +122,18 @@ test("preserves linked mesh parent attachment and remaps an explicit parent skin
   assert.deepEqual(result.skins[1].attachments.body_2.base.uvs, [0,0,1,1]);
   assert.deepEqual(result.skins[1].attachments.body_2.base.triangles, [0,1,0]);
 });
+
+
+test("rejects deform timelines with missing skin, slot, or attachment references", () => {
+  const cases = [
+    {deform:{missingSkin:{body:{image:[{time:0}]}}}, expected:/deform.*missing skin/i},
+    {deform:{default:{missingSlot:{image:[{time:0}]}}}, expected:/deform.*missing slot/i},
+    {deform:{default:{body:{missingAttachment:[{time:0}]}}}, expected:/deform.*missing attachment/i}
+  ];
+  for (const item of cases) {
+    const a = makeProject("A", "arm", "idle");
+    const b = makeProject("B", "leg", "walk");
+    a.json.animations.idle.deform = item.deform;
+    assert.throws(() => mergeSkeletons([a, b]), item.expected);
+  }
+});
