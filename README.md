@@ -13,6 +13,13 @@ A Spine `.spine` project is a native editor project, not the Spine runtime JSON 
 
 The browser JSON path performs structural single-skeleton merging: it creates one synthetic root, retains each source root as a child, remaps duplicate identifiers and their references, and adjusts weighted-mesh bone indices. The local agent now uses this same structural merger for JSON-only jobs and verifies a single root plus parent/slot references. Native `.spine` projects are exported through Spine CLI 4.3.26 to JSON; binary `.skel` files are imported into a temporary project and then exported to JSON. The resulting skeletons are structurally merged into one skeleton and imported into a new `.spine` project. This path is covered with a fake CLI in automated tests, but still needs a real licensed Spine Editor 4.3.26 run. Direct image attachment paths are reconciled against each source project's folder and copied into the unified project's images/ directory. Source atlases are unpacked with Spine CLI using source project context; the merged images are then packed into one unified atlas using the final project for mesh-aware packing. A real licensed Spine Editor 4.3.26 round-trip remains outstanding; unresolved or ambiguous image references fail closed.
 
+
+## Public adapter discovery catalogue
+
+SA-Marge reads the public [Tools Adapter catalogue](https://spineanimator.github.io/tools-adapter/) as **metadata only**. The reader is pinned to an immutable manifest commit in `src/adapter-registry.js`, validates schema version and node identity, caps payload size, accepts only locally allowlisted adapter IDs, and uses fixed local URLs instead of trusting links from the manifest. It does not execute commands, authorize the local Spine CLI or fetch private project artifacts. The UI continues working if the catalogue is unavailable.
+
+The catalogue is a discovery index, not a health check. SA-Marge's own adapter remains contract-documented until native Spine Editor 4.3.26 round-trip and RemoteView acceptance pass. The browser PSD tool's Pages test is not a substitute for generated-ZIP native Editor validation.
+
 ## Development
 Run `npm test`. GitHub Actions tests and deploys the static site to GitHub Pages on pushes to main.
 
