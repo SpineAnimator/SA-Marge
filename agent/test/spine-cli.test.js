@@ -75,3 +75,45 @@ test("creates and inspects the final unified .spine project", async () => {
   assert.deepEqual(calls[0],["-i",jsonPath,"-o",outputPath,"-r","SA-Marge"]);
   assert.deepEqual(calls[1],["-i",outputPath]);
 });
+
+
+test("unpacks source atlas files with the originating project context", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "sa-marge-atlas-unpack-"));
+  const atlasPath = path.join(dir,"source.atlas");
+  const imagesDirectory = path.join(dir,"images");
+  const outputDirectory = path.join(dir,"unpacked");
+  const projectPath = path.join(dir,"source.spine");
+  await fs.mkdir(imagesDirectory);
+  await fs.writeFile(atlasPath,"atlas");
+  await fs.writeFile(projectPath,"project");
+  const calls = [];
+  const {unpackAtlas} = await import("../src/spine-cli.js");
+  const files = await unpackAtlas({cli:"/fake/Spine",atlasPath,imagesDirectory,outputDirectory,projectPaths:[projectPath],run:async(_cli,args)=>{
+    calls.push(args);
+    await fs.writeFile(path.join(outputDirectory,"region.png"),"png");
+    return {stdout:"",stderr:""};
+  }});
+  assert.deepEqual(calls[0],["-i",imagesDirectory,"-o",outputDirectory,"-j",projectPath,"-c",atlasPath]);
+  assert.deepEqual(files.map(file=>path.basename(file)),["region.png"]);
+});
+
+test("packs a unified atlas using the final project for mesh-aware packing", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "sa-marge-atlas-pack-"));
+  const imagesDirectory = path.join(dir,"images");
+  const outputDirectory = path.join(dir,"output");
+  const projectPath = path.join(outputDirectory,"SA-Marge-unified.spine");
+  await fs.mkdir(imagesDirectory);
+  await fs.mkdir(outputDirectory);
+  await fs.writeFile(projectPath,"project");
+  const calls = [];
+  const {packUnifiedAtlas} = await import("../src/spine-cli.js");
+  const result = await packUnifiedAtlas({cli:"/fake/Spine",imagesDirectory,outputDirectory,projectPath,run:async(_cli,args)=>{
+    calls.push(args);
+    await fs.writeFile(path.join(outputDirectory,"SA-Marge.atlas"),"atlas");
+    await fs.writeFile(path.join(outputDirectory,"SA-Marge.png"),"page");
+    return {stdout:"",stderr:""};
+  }});
+  assert.deepEqual(calls[0],["-i",imagesDirectory,"-j",projectPath,"-o",outputDirectory,"-p","SA-Marge"]);
+  assert.equal(result.atlasPath,path.join(outputDirectory,"SA-Marge.atlas"));
+  assert.deepEqual(result.pages,["SA-Marge.png"]);
+});
