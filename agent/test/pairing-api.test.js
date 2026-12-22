@@ -1,0 +1,101 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {spawn} from "node:child_process";
+import net from "node:net";
+import path from "node:path";
+import {fileURLToPath} from "node:url";
+
+const AGENT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const SERVER_PATH = path.join(AGENT_ROOT, "src", "server.js");
+
+async function reservePort() {
+  const server = net.createServer();
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  const port = address.port;
+  await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  return port;
+}
+
+async function startAgent(port) {
+  const child = spawn(process.execPath, [SERVER_PATH], {
+    cwd: AGENT_ROOT,
+    env: {...process.env, SA_MARGE_PORT: String(port)},
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+
+  let stdout = "";
+  let stderr = "";
+  child.stdout.setEncoding("utf8");
+  child.stderr.setEncoding("utf8");
+  child.stdout.on("data", chunk => { stdout += chunk; });
+  child.stderr.on("data", chunk => { stderr += chunk; });
+
+  const deadline = Date.now() + 8000;
+  let code = null;
+  while (Date.now() < deadline && !code) {
+    const match = stdout.match(/One-time pairing code: (\d{6})/);
+    if (match) {
+      code = match[1];
+      break;
+    }
+    if (child.exitCode !== null) {
+      throw new Error("Local agent exited during startup: " + stderr);
+    }
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  if (!code) {
+    child.kill("SIGTERM");
+    throw new Error("Local agent did not publish its local pairing code: " + stderr);
+  }
+
+  return {child, code, baseUrl: "http://127.0.0.1:" + port};
+}
+
+test("HTTP pairing route locks after five incorrect codes and rejects the correct code afterward", async () => {
+  const port = await reservePort();
+  const agent = await startAgent(port);
+
+  try {
+    const health = await fetch(agent.baseUrl + "/v1/health");
+    assert.equal(health.status, 200);
+    assert.equal((await health.json()).paired, false);
+
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      const response = await fetch(agent.baseUrl + "/v1/pair", {
+        method: "POST",
+        headers: {"content-type": "application/json"},
+        body: JSON.stringify({code: "000000" === agent.code ? "111111" : "000000"})
+      });
+      assert.equal(response.status, 401, "attempt " + attempt + " should be rejected but not lock yet");
+      assert.equal((await response.json()).error.code, "PAIRING_FAILED");
+    }
+
+    const fifth = await fetch(agent.baseUrl + "/v1/pair", {
+      method: "POST",
+      headers: {"content-type": "application/json"},
+      body: JSON.stringify({code: "000000" === agent.code ? "111111" : "000000"})
+    });
+    assert.equal(fifth.status, 429);
+    assert.equal((await fifth.json()).error.code, "PAIRING_LOCKED");
+
+    const correctAfterLock = await fetch(agent.baseUrl + "/v1/pair", {
+      method: "POST",
+      headers: {"content-type": "application/json"},
+      body: JSON.stringify({code: agent.code})
+    });
+    assert.equal(correctAfterLock.status, 429);
+    assert.equal((await correctAfterLock.json()).error.code, "PAIRING_LOCKED");
+
+    const unpairedJob = await fetch(agent.baseUrl + "/v1/jobs", {method: "POST"});
+    assert.equal(unpairedJob.status, 401, "lockout must keep all authenticated job routes closed");
+
+    const healthAfterLock = await fetch(agent.baseUrl + "/v1/health");
+    assert.equal((await healthAfterLock.json()).paired, false);
+  } finally {
+    agent.child.kill("SIGTERM");
+  }
+});

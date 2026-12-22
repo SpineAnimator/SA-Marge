@@ -10,7 +10,7 @@ From the repository root:
 node agent/src/server.js
 ```
 
-The process binds only to `127.0.0.1:43127` and prints a one-time six-digit pairing code. Enter that code in the SA-Marge page. The code can be used once; the page keeps the returned bearer token only for the current browser session.
+The process binds only to `127.0.0.1:43127` and prints a one-time six-digit pairing code to the local terminal. Enter that code in the SA-Marge page. The code can be used once. Five incorrect pairing attempts lock the current process and the API returns HTTP 429; restarting the agent generates a new random code and clears the in-memory lockout. After pairing, the page keeps the bearer token only for the current browser session.
 
 Override the CLI path with `SPINE_CLI=/path/to/Spine` if the editor is installed outside `/Applications/Spine.app`.
 
