@@ -22,12 +22,12 @@ function mapNamed(items, used, projectIndex, {roots = false} = {}) {
 function renameObjectKeys(value, map) {
   return Object.fromEntries(Object.entries(object(value)).map(([key, item]) => [map.get(key) || key, item]));
 }
-function rewriteConstraint(source, boneMap, slotMap) {
+function rewriteConstraint(source, boneMap, slotMap, type) {
   const item = clone(source);
   if (item.bone) item.bone = boneMap.get(item.bone) || item.bone;
   if (item.target) {
-    const mapped = slotMap.get(item.target) || boneMap.get(item.target);
-    if (mapped) item.target = mapped;
+    const targetMap = type === "path" ? slotMap : boneMap;
+    item.target = targetMap.get(item.target) || item.target;
   }
   if (item.root) item.root = boneMap.get(item.root) || item.root;
   if (Array.isArray(item.bones)) item.bones = item.bones.map(name => boneMap.get(name) || name);
@@ -77,7 +77,7 @@ function rewriteSkin(source, skinMap, boneMap, slotMap, constraintMaps, boneInde
   if (Array.isArray(skin.bones)) skin.bones = skin.bones.map(name => boneMap.get(name) || name);
   for (const type of ["ik", "transform", "path", "physics"]) {
     if (Array.isArray(skin[type])) skin[type] = skin[type].map(item => {
-      const rewritten = rewriteConstraint(item, boneMap, slotMap);
+      const rewritten = rewriteConstraint(item, boneMap, slotMap, type);
       if (rewritten.name) rewritten.name = constraintMaps.get(type)?.get(rewritten.name) || rewritten.name;
       return rewritten;
     });
@@ -107,7 +107,17 @@ function validateSource(project, index) {
   const bones = new Set(list(source?.bones).map(item => item?.name).filter(Boolean));
   const slots = new Set(list(source?.slots).map(item => item?.name).filter(Boolean));
   const fail = message => { throw new Error("В проекте «" + label + "»: " + message); };
+  const assertUniqueNames = (items, type) => {
+    const seen = new Set();
+    for (const item of list(items)) {
+      const name = item?.name;
+      if (typeof name !== "string" || !name.trim()) fail(type + " has an item without a valid name.");
+      if (seen.has(name)) fail("duplicate " + type + " name: " + name);
+      seen.add(name);
+    }
+  };
   if (bones.size !== list(source?.bones).length) fail("обнаружены отсутствующие или повторяющиеся имена костей.");
+  assertUniqueNames(source?.slots, "slot");
   for (const bone of list(source?.bones)) {
     if (bone.parent && !bones.has(bone.parent)) fail("missing parent bone: " + bone.parent);
   }
@@ -117,15 +127,17 @@ function validateSource(project, index) {
   }
   const constraintNames = {};
   for (const type of ["ik", "transform", "path", "physics"]) {
-    constraintNames[type] = new Set(list(source[type]).map(item => item?.name).filter(Boolean));
+    assertUniqueNames(source[type], type + " constraint");
+    constraintNames[type] = new Set(list(source[type]).map(item => item.name));
     for (const item of list(source[type])) {
       for (const name of [...list(item.bones), ...(item.bone ? [item.bone] : []), ...(item.root ? [item.root] : [])]) {
         if (!bones.has(name)) fail(type + " constraint references missing bone: " + name);
       }
-      if (item.target && !bones.has(item.target) && !slots.has(item.target)) fail(type + " constraint references missing target: " + item.target);
+      if (item.target && !(type === "path" ? slots : bones).has(item.target)) fail(type + " constraint references missing " + (type === "path" ? "slot" : "bone") + " target: " + item.target);
     }
   }
   const skinSource = Array.isArray(source.skins) ? source.skins : Object.entries(object(source.skins)).map(([name, attachments]) => ({name, attachments}));
+  assertUniqueNames(skinSource, "skin");
   for (const skin of skinSource) {
     if (Array.isArray(skin.bones)) for (const name of skin.bones) if (!bones.has(name)) fail("skin «" + skin.name + "» references missing bone: " + name);
     for (const type of ["ik", "transform", "path", "physics"]) for (const item of list(skin[type])) {
@@ -167,7 +179,7 @@ export function mergeSkeletons(projects) {
     for (const slot of list(source.slots)) output.slots.push({...clone(slot), name: slotMap.get(slot.name) || slot.name, bone: boneMap.get(slot.bone) || slot.bone});
     for (const type of ["ik", "transform", "path", "physics"]) if (Array.isArray(source[type])) {
       output[type] = [...list(output[type]), ...source[type].map(item => {
-        const rewritten = rewriteConstraint(item, boneMap, slotMap);
+        const rewritten = rewriteConstraint(item, boneMap, slotMap, type);
         rewritten.name = constraintMaps[type].get(item.name) || item.name;
         return rewritten;
       })];
