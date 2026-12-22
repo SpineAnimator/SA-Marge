@@ -271,3 +271,16 @@ test("preserves deform frame payload and mesh geometry across successive merges"
     assert.equal(mesh.height,10);
   }
 });
+
+test("maps IK and transform targets to bones when a colliding slot has the same source name", () => {
+  const a = makeProject("A", "target", "idle");
+  const b = makeProject("B", "target", "walk");
+  b.json.slots[0].name = "target";
+  for (const project of [a, b]) {
+    project.json.ik = [{name:"aim", bones:[project.json.bones[1].name], target:"target"}];
+    project.json.transform = [{name:"follow", bones:[project.json.bones[1].name], target:"target"}];
+  }
+  const result = mergeSkeletons([a, b]).json;
+  assert.equal(result.ik[1].target, "target_2");
+  assert.equal(result.transform[1].target, "target_2");
+});
