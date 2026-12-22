@@ -22,12 +22,12 @@ function mapNamed(items, used, projectIndex, {roots = false} = {}) {
 function renameObjectKeys(value, map) {
   return Object.fromEntries(Object.entries(object(value)).map(([key, item]) => [map.get(key) || key, item]));
 }
-function rewriteConstraint(source, boneMap, slotMap) {
+function rewriteConstraint(source, boneMap, slotMap, type) {
   const item = clone(source);
   if (item.bone) item.bone = boneMap.get(item.bone) || item.bone;
   if (item.target) {
-    const mapped = slotMap.get(item.target) || boneMap.get(item.target);
-    if (mapped) item.target = mapped;
+    const targetMap = type === "path" ? slotMap : boneMap;
+    item.target = targetMap.get(item.target) || item.target;
   }
   if (item.root) item.root = boneMap.get(item.root) || item.root;
   if (Array.isArray(item.bones)) item.bones = item.bones.map(name => boneMap.get(name) || name);
@@ -92,7 +92,7 @@ function rewriteSkin(source, skinMap, boneMap, slotMap, constraintMaps, boneInde
   if (Array.isArray(skin.bones)) skin.bones = skin.bones.map(name => boneMap.get(name) || name);
   for (const type of ["ik", "transform", "path", "physics"]) {
     if (Array.isArray(skin[type])) skin[type] = skin[type].map(item => {
-      const rewritten = rewriteConstraint(item, boneMap, slotMap);
+      const rewritten = rewriteConstraint(item, boneMap, slotMap, type);
       if (rewritten.name) rewritten.name = constraintMaps[type]?.get(rewritten.name) || rewritten.name;
       return rewritten;
     });
@@ -235,7 +235,7 @@ export function mergeSkeletons(projects) {
     for (const slot of list(source.slots)) output.slots.push({...clone(slot), name: slotMap.get(slot.name) || slot.name, bone: boneMap.get(slot.bone) || slot.bone});
     for (const type of ["ik", "transform", "path", "physics"]) if (Array.isArray(source[type])) {
       output[type] = [...list(output[type]), ...source[type].map(item => {
-        const rewritten = rewriteConstraint(item, boneMap, slotMap);
+        const rewritten = rewriteConstraint(item, boneMap, slotMap, type);
         rewritten.name = constraintMaps[type].get(item.name) || item.name;
         return rewritten;
       })];
