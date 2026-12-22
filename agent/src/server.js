@@ -9,6 +9,7 @@ import {promisify} from "node:util";
 import {safeRelativePath, findImageDuplicates, buildImportArgs} from "./core.js";
 import {downloadCatboxFile} from "./catbox.js";
 import {mergeSkeletons} from "../../src/merger.js";
+import {planAttachmentAssets} from "./assets.js";
 import {assertSpineVersion, normalizeSkeletonInput, createUnifiedSpineProject} from "./spine-cli.js";
 
 const execFileAsync = promisify(execFile);
@@ -95,13 +96,18 @@ async function mergeJob(job) {
     const file=path.join(job.dir,item.path);
     try {
       const normalized=await normalizeSkeletonInput({cli,inputPath:file,workspace:path.join(job.dir,"work",String(index))});
-      inputs.push(...normalized);
+      inputs.push(...normalized.map(project=>({...project,sourcePath:item.path})));
     } catch(error) {
       throw Object.assign(new Error("Unable to normalize "+item.path+": "+error.message),{status:422});
     }
   }
   if (inputs.length<2) throw Object.assign(new Error("The selected inputs produced fewer than two skeletons"),{status:422});
-  const merged=mergeSkeletons(inputs);
+  const assetItems=job.manifest.filter(item=>![".spine",".json",".skel"].includes(path.extname(item.path).toLowerCase()));
+  const imageItems=assetItems.filter(item=>[".png",".jpg",".jpeg",".webp",".gif",".bmp",".tga"].includes(path.extname(item.path).toLowerCase()));
+  const assetPlan=planAttachmentAssets(inputs,imageItems.map(item=>item.path));
+  if (assetPlan.missing.length) throw Object.assign(new Error("Attachment images could not be resolved safely: "+assetPlan.missing.slice(0,5).map(item=>item.project+"/"+item.slot+"/"+item.attachment+" ("+item.reason+")").join("; ")),{status:422});
+  const merged=mergeSkeletons(assetPlan.projects);
+  merged.json.skeleton.images="images/";
   const rootBones=merged.json.bones.filter(bone=>!bone.parent);
   const boneNames=new Set(merged.json.bones.map(bone=>bone.name));
   if (rootBones.length!==1 || rootBones[0].name!=="root") throw new Error("Unified merge validation failed: output must contain exactly one root bone.");
@@ -113,9 +119,13 @@ async function mergeJob(job) {
   await fs.writeFile(outputJson,JSON.stringify(merged.json,null,2));
   let nativeProject=null;
   if (hasNative) nativeProject=await createUnifiedSpineProject({cli,jsonPath:outputJson,outputPath:path.join(outputDir,"SA-Marge-unified.spine")});
-  const assetItems=job.manifest.filter(item=>![".spine",".json",".skel"].includes(path.extname(item.path).toLowerCase()));
-  const imageItems=assetItems.filter(item=>[".png",".jpg",".jpeg",".webp",".gif",".bmp",".tga"].includes(path.extname(item.path).toLowerCase()));
   const duplicates=findImageDuplicates(imageItems);
+  const imagesRoot=path.join(outputDir,"images");
+  await fs.mkdir(imagesRoot,{recursive:true});
+  for (const item of assetPlan.copies) {
+    const source=path.join(job.dir,item.sourcePath), destination=path.join(imagesRoot,item.outputPath);
+    await fs.copyFile(source,destination);
+  }
   const assetRoot=path.join(outputDir,"source-assets");
   await fs.mkdir(assetRoot,{recursive:true});
   for (const item of assetItems) {
@@ -127,7 +137,8 @@ async function mergeJob(job) {
     status:"UNIFIED_JSON_SKELETON_PASS",skeletonCount:1,sourceSkeletonCount:inputs.length,
     sourceFiles:skeletonItems.map(item=>item.path),outputProject:nativeProject?path.basename(nativeProject.projectPath):path.basename(outputJson),
     nativeProjectCreated:Boolean(nativeProject),
-    textureStatus:"SOURCE_ASSETS_PRESERVED_PATH_RECONCILIATION_AND_ATLAS_REPACK_PENDING",
+    textureStatus:"ATTACHMENT_PATHS_RECONCILED_ATLAS_REPACK_PENDING",
+    attachmentImagesResolved:assetPlan.copies.length,
     bones:merged.json.bones.length,slots:merged.json.slots.length,skins:merged.json.skins.length,
     animations:Object.keys(merged.json.animations).length,sourceAssetFiles:imageItems.length,
     identicalImageGroups:duplicates,warnings:merged.warnings,manifest:merged.manifest,
