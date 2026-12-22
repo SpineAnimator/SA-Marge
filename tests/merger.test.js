@@ -118,3 +118,16 @@ test("rejects duplicate skin names before linked-mesh skin references become amb
   ];
   assert.throws(() => mergeSkeletons([project, makeProject("Other", "leg", "walk")]), /duplicate.*skin|skin.*duplicate/i);
 });
+
+test("renames skin-scoped constraint references with the owning project constraint map", () => {
+  const a = makeProject("A", "arm", "idle");
+  const b = makeProject("B", "arm", "idle");
+  a.json.ik = [{name:"aim", bones:["arm"], target:"root"}];
+  b.json.ik = [{name:"aim", bones:["arm"], target:"root"}];
+  a.json.skins = [{name:"default", ik:[{name:"aim"}], attachments:{body:{}}}];
+  b.json.skins = [{name:"default", ik:[{name:"aim"}], attachments:{body:{}}}];
+
+  const result = mergeSkeletons([a, b]).json;
+  assert.equal(result.skins[0].ik[0].name, "aim");
+  assert.equal(result.skins[1].ik[0].name, "aim_2");
+});
