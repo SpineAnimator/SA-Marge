@@ -138,7 +138,7 @@ $("#importCatbox").addEventListener("click", async () => {
       if(separator<0) throw new Error("Для каждой строки укажите URL | относительный/проектный/путь.ext");
       return {url:line.slice(0,separator).trim(),path:line.slice(separator+1).trim()};
     });
-    if(entries.filter(item=>item.path.toLowerCase().endsWith(".spine")).length<2) throw new Error("Для native merge нужны минимум две ссылки на .spine; добавьте также связанные текстуры и atlas.");
+    if(entries.filter(item=>[".spine",".json",".skel"].includes(item.path.toLowerCase().slice(item.path.lastIndexOf(".")))).length<2) throw new Error("Для объединения нужны минимум два skeleton-файла (.spine, .json или .skel); добавьте связанные текстуры и atlas.");
     setStatus("Локальный агент загружает файлы из Catbox…");
     const created=await agentRequest("/v1/jobs/from-catbox",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({files:entries})});
     const job=await created.json();
