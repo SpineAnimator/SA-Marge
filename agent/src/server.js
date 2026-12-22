@@ -7,6 +7,7 @@ import {createHash, randomBytes, randomInt, randomUUID, timingSafeEqual} from "n
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {safeRelativePath, findImageDuplicates, buildImportArgs} from "./core.js";
+import {downloadCatboxFile} from "./catbox.js";
 
 const execFileAsync = promisify(execFile);
 const ROOT = path.join(os.tmpdir(), "sa-marge-local-agent");
@@ -144,6 +145,32 @@ const server=http.createServer(async(req,res)=>{
       return send(res,200,{token:TOKEN});
     }
     if (!paired || !authorized(req)) return send(res,401,{error:{code:"UNAUTHORIZED",message:"Pair this local agent first"}});
+    if (req.method==="POST" && url.pathname==="/v1/jobs/from-catbox") {
+      const body=await jsonBody(req);
+      if (!Array.isArray(body.files) || !body.files.length || body.files.length>100) throw Object.assign(new Error("Provide between 1 and 100 Catbox file links"),{status:422});
+      const downloaded=[];
+      let total=0;
+      for (const entry of body.files) {
+        if (!entry || typeof entry.url!=="string" || typeof entry.path!=="string") throw Object.assign(new Error("Each Catbox entry requires url and path"),{status:422});
+        const relative=safeRelativePath(entry.path);
+        const ext=path.extname(relative).toLowerCase();
+        if (!ALLOWED.has(ext)) throw Object.assign(new Error("Unsupported file type: "+ext),{status:422});
+        const file=await downloadCatboxFile(entry.url);
+        if (path.extname(file.filename).toLowerCase()!==ext) throw Object.assign(new Error("File extension does not match destination path: "+relative),{status:422});
+        total+=file.data.length;
+        if (total>MAX_TOTAL) throw Object.assign(new Error("Catbox import exceeds 1 GB"),{status:413});
+        downloaded.push({path:relative,data:file.data,sha256:createHash("sha256").update(file.data).digest("hex")});
+      }
+      const job=await createJob({files:downloaded.map(file=>({path:file.path,size:file.data.length,sha256:file.sha256}))});
+      for (const file of downloaded) {
+        const destination=path.join(job.dir,file.path);
+        await fs.mkdir(path.dirname(destination),{recursive:true});
+        await fs.writeFile(destination,file.data,{flag:"wx"});
+        const item=job.manifest.find(entry=>entry.path===file.path);
+        item.uploaded=true;
+      }
+      return send(res,201,{id:job.id,status:job.status,files:job.manifest.length,source:"catbox"});
+    }
     if (req.method==="POST" && url.pathname==="/v1/jobs") {
       const job=await createJob(await jsonBody(req));
       return send(res,201,{id:job.id,status:job.status,files:job.manifest.length});
