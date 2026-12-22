@@ -148,6 +148,13 @@ function validateSource(project, index) {
   for (const [animationName, animation] of Object.entries(object(source.animations))) {
     for (const name of Object.keys(object(animation.bones))) if (!bones.has(name)) fail("animation «" + animationName + "» references missing bone timeline: " + name);
     for (const name of Object.keys(object(animation.slots))) if (!slots.has(name)) fail("animation «" + animationName + "» references missing slot timeline: " + name);
+    for (const frame of list(animation.drawOrder)) {
+      for (const offset of list(frame?.offsets)) {
+        if (offset?.slot && !slots.has(offset.slot)) {
+          fail("animation «" + animationName + "» draw order references missing slot: " + offset.slot);
+        }
+      }
+    }
     const eventNames = new Set(Object.keys(object(source.events)));
     for (const frame of list(animation.events)) {
       if (frame?.name && !eventNames.has(frame.name)) {
