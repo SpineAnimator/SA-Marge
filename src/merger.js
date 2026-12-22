@@ -88,7 +88,7 @@ function rewriteAnimation(source, maps) {
   const animation = clone(source || {});
   if (animation.bones) animation.bones = renameObjectKeys(animation.bones, maps.bones);
   if (animation.slots) animation.slots = renameObjectKeys(animation.slots, maps.slots);
-  for (const type of ["ik", "transform", "path", "physics"]) if (animation[type]) animation[type] = renameObjectKeys(animation[type], maps.constraints);
+  for (const type of ["ik", "transform", "path", "physics"]) if (animation[type]) animation[type] = renameObjectKeys(animation[type], maps.constraints[type] || new Map());
   if (Array.isArray(animation.drawOrder)) animation.drawOrder = animation.drawOrder.map(frame => ({
     ...frame,
     offsets: Array.isArray(frame.offsets) ? frame.offsets.map(offset => ({...offset, slot: maps.slots.get(offset.slot) || offset.slot})) : frame.offsets
@@ -111,9 +111,6 @@ export function mergeSkeletons(projects) {
     if (!source || !Array.isArray(source.bones) || !source.bones.length) throw new Error("В проекте «" + (project?.name || index + 1) + "» отсутствует корректный массив bones.");
     const sourceBoneNames = new Set(source.bones.map(item => item?.name).filter(Boolean));
     const boneMap = mapNamed(source.bones, used.bones, index, {roots: true});
-    const sourceBoneIndexes = new Map(source.bones.map((bone, i) => [i, boneMap.get(bone.name)]));
-    const outputBoneIndexes = new Map(output.bones.map((bone, i) => [bone.name, i]));
-    const boneIndexMap = new Map([...sourceBoneIndexes].map(([oldIndex, name]) => [oldIndex, output.bones.length + [...sourceBoneIndexes.keys()].indexOf(oldIndex)]));
     const slotMap = mapNamed(source.slots, used.slots, index);
     const constraintMaps = {};
     for (const type of ["ik", "transform", "path", "physics"]) constraintMaps[type] = mapNamed(source[type], used.constraints, index);
@@ -142,7 +139,7 @@ export function mergeSkeletons(projects) {
     for (const rawSkin of skinSource) output.skins.push(rewriteSkin(rawSkin, skinMap, boneMap, slotMap, constraintMaps, indexMap));
     for (const [name, animation] of Object.entries(object(source.animations))) {
       const mergedName = allocateName(name, used.animations);
-      output.animations[mergedName] = rewriteAnimation(animation, {bones: boneMap, slots: slotMap, constraints: new Map(Object.entries(constraintMaps).flatMap(([, map]) => [...map])), events: eventMap, skins: skinMap});
+      output.animations[mergedName] = rewriteAnimation(animation, {bones: boneMap, slots: slotMap, constraints: constraintMaps, events: eventMap, skins: skinMap});
     }
     output.skeleton.width = Math.max(output.skeleton.width, Number(source.skeleton?.width) || 0);
     output.skeleton.height = Math.max(output.skeleton.height, Number(source.skeleton?.height) || 0);
