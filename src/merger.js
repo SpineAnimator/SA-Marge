@@ -78,7 +78,7 @@ function rewriteSkin(source, skinMap, boneMap, slotMap, constraintMaps, boneInde
   for (const type of ["ik", "transform", "path", "physics"]) {
     if (Array.isArray(skin[type])) skin[type] = skin[type].map(item => {
       const rewritten = rewriteConstraint(item, boneMap, slotMap, type);
-      if (rewritten.name) rewritten.name = constraintMaps.get(type)?.get(rewritten.name) || rewritten.name;
+      if (rewritten.name) rewritten.name = constraintMaps[type]?.get(rewritten.name) || rewritten.name;
       return rewritten;
     });
   }
