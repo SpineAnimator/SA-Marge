@@ -84,16 +84,18 @@ test("remaps all four skin-scoped constraint families when duplicate identifiers
   a.json.skins = [{name:"default", attachments:{body:{}}}];
   b.json.skins = [{name:"default", attachments:{body:{}}}];
   for (const type of types) {
-    a.json[type] = [{name:"aim", bones:["arm"], target:"root"}];
-    b.json[type] = [{name:"aim", bones:["arm"], target:"root"}];
-    a.json.skins[0][type] = [{name:"aim"}];
-    b.json.skins[0][type] = [{name:"aim"}];
+    const constraintName = type + "Aim";
+    a.json[type] = [{name:constraintName, bones:["arm"], target:"root"}];
+    b.json[type] = [{name:constraintName, bones:["arm"], target:"root"}];
+    a.json.skins[0][type] = [{name:constraintName}];
+    b.json.skins[0][type] = [{name:constraintName}];
   }
 
   const result = mergeSkeletons([a,b]).json;
 
   for (const type of types) {
-    assert.equal(result.skins[0][type][0].name, "aim", type + " first project");
-    assert.equal(result.skins[1][type][0].name, "aim_2", type + " second project");
+    const constraintName = type + "Aim";
+    assert.equal(result.skins[0][type][0].name, constraintName, type + " first project");
+    assert.equal(result.skins[1][type][0].name, constraintName + "_2", type + " second project");
   }
 });
