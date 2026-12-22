@@ -234,3 +234,40 @@ test("remaps weighted bounding box, path, and clipping bone indices", () => {
   assert.deepEqual(attachments.curve.vertices, weightedVertices(4).map((value, i) => i % 5 === 1 ? 2 : value));
   assert.deepEqual(attachments.clip.vertices, weightedVertices(3).map((value, i) => i % 5 === 1 ? 2 : value));
 });
+
+
+test("preserves deform frame payload and mesh geometry across successive merges", () => {
+  const a = makeProject("A", "arm", "idle");
+  const b = makeProject("B", "arm", "idle");
+  const c = makeProject("C", "arm", "idle");
+  const deformFrames = [
+    {time:0.25, vertices:[1.5,-2.25,3], offset:2, curve:[0.1,0.2,0.3,0.4], custom:"preserve"},
+    {time:0.75, vertices:[], offset:0, curve:"stepped"}
+  ];
+  for (const project of [a,b,c]) {
+    project.json.skins = [{
+      name:"default",
+      attachments:{body:{mesh:{
+        type:"mesh", uvs:[0,0,1,1], vertices:[0,0,10,10],
+        triangles:[0,1,0], hull:2, width:10, height:10
+      }}}
+    }];
+    project.json.animations.idle.deform = {default:{body:{mesh:structuredClone(deformFrames)}}};
+  }
+
+  const first = mergeSkeletons([a,b]).json;
+  const second = mergeSkeletons([{name:"first merge",json:first},c]).json;
+
+  assert.deepEqual(second.animations.idle.deform.default.body.mesh, deformFrames);
+  assert.deepEqual(second.animations.idle_2.deform.default_2.body_2.mesh, deformFrames);
+  assert.deepEqual(second.animations.idle_3.deform.default_3.body_3.mesh, deformFrames);
+  for (const skin of second.skins) {
+    const mesh = Object.values(skin.attachments)[0].mesh;
+    assert.deepEqual(mesh.uvs,[0,0,1,1]);
+    assert.deepEqual(mesh.triangles,[0,1,0]);
+    assert.deepEqual(mesh.vertices,[0,0,10,10]);
+    assert.equal(mesh.hull,2);
+    assert.equal(mesh.width,10);
+    assert.equal(mesh.height,10);
+  }
+});
