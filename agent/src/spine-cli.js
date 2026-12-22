@@ -103,7 +103,7 @@ export async function packUnifiedAtlas({cli, imagesDirectory, outputDirectory, p
   const entries=await fs.readdir(outputDirectory);
   const atlasName=name+".atlas";
   if (!entries.includes(atlasName)) throw new Error("Spine CLI did not create the expected atlas file: "+atlasName);
-  const pages=entries.filter(entry=>entry.startsWith(name) && /\\.(png|jpe?g|webp)$/i.test(entry)).sort();
+  const pages=entries.filter(entry=>entry.startsWith(name) && [".png",".jpg",".jpeg",".webp"].some(extension=>entry.toLowerCase().endsWith(extension))).sort();
   if (!pages.length) throw new Error("Spine CLI created an atlas without page images: "+atlasName);
   return {atlasPath:path.join(outputDirectory,atlasName),pages};
 }
