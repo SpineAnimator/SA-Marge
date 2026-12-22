@@ -58,8 +58,8 @@ async function jsonBody(req, limit=1024*1024) {
   try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); }
   catch { throw Object.assign(new Error("Invalid JSON body"), {status:400}); }
 }
-function run(command, args, timeout=600000) {
-  return execFileAsync(command, args, {timeout, maxBuffer:16*1024*1024, windowsHide:true});
+function run(command, args, timeout=600000, options={}) {
+  return execFileAsync(command, args, {timeout, maxBuffer:16*1024*1024, windowsHide:true, ...options});
 }
 async function createJob(body) {
   if (!Array.isArray(body.files) || !body.files.length || body.files.length > 10000) throw new Error("Invalid file manifest");
@@ -185,7 +185,11 @@ async function mergeJob(job) {
   };
   await fs.writeFile(path.join(outputDir,"merge-report.json"),JSON.stringify(report,null,2));
   const zipPath=path.join(job.dir,"SA-Marge-merged-project.zip");
-  await run("/usr/bin/ditto",["-c","-k","--sequesterRsrc","--keepParent",outputDir,zipPath],120000);
+  if (process.platform==="darwin") {
+    await run("/usr/bin/ditto",["-c","-k","--sequesterRsrc","--keepParent",outputDir,zipPath],120000);
+  } else {
+    await run("zip",["-qr",zipPath,"."],120000,{cwd:outputDir});
+  }
   job.status="COMPLETED";job.result={downloadUrl:"/v1/jobs/"+job.id+"/download",report};
   return job.result;
 }
