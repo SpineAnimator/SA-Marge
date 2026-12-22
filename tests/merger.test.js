@@ -201,3 +201,16 @@ test("preserves draw-order offsets and frame payload while remapping slot names"
   assert.deepEqual(result.animations.idle.drawOrder, [{time:0.5, offsets:[{slot:"body", offset:2, extra:"keep"}]}]);
   assert.deepEqual(result.animations.walk.drawOrder, [{time:1, offsets:[{slot:"body_2", offset:-1, extra:"also-keep"}]}]);
 });
+
+
+test("preserves unweighted mesh XY vertices when remapping bone indices", () => {
+  const a = makeProject("A", "arm", "idle");
+  const b = makeProject("B", "arm", "walk");
+  a.json.skins = [{name:"default", attachments:{body:{mesh:{
+    type:"mesh", uvs:[0,0, 1,1], worldVerticesLength:4,
+    vertices:[10,20, 30,40], triangles:[0,1,0]
+  }}}}];
+  const result = mergeSkeletons([a,b]).json;
+  assert.deepEqual(result.skins[0].attachments.body.mesh.vertices, [10,20,30,40]);
+  assert.deepEqual(result.skins[0].attachments.body.mesh.uvs, [0,0,1,1]);
+});
