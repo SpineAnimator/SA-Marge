@@ -19,6 +19,18 @@
 <div><strong>Локальный Spine CLI</strong><p>Для native .spine-сборки требуется локальный агент на Mac с установленным Spine 4.3.26.</p></div>
 <div class="agent-connect"><input id="pairCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Код сопряжения" aria-label="Код сопряжения"><button id="pairAgent" class="button secondary">Подключить</button><span id="agentState" role="status">Не подключён</span></div>
 </section>
+
+<section class="adapter-panel" aria-labelledby="adapterHeading">
+  <div class="adapter-panel-head">
+    <div>
+      <strong id="adapterHeading">Инфраструктурный каталог SA</strong>
+      <p>Публичный каталог подключённых инструментов. Только discovery-метаданные — никаких удалённых команд.</p>
+    </div>
+    <a href="https://spineanimator.github.io/tools-adapter/" target="_blank" rel="noopener noreferrer">Открыть Tools Adapter</a>
+  </div>
+  <p id="adapterCatalogStatus" class="adapter-catalog-status" role="status" aria-live="polite">Загружаю закреплённый реестр…</p>
+  <div id="adapterCatalog" class="adapter-catalog-list"></div>
+</section>
 <div class="project-head"><h2>Выбранные проекты <span id="count">0</span></h2><button id="clear" class="text-button" disabled>Очистить всё</button></div>
 <div id="projects" class="projects"><p class="empty">Пока нет добавленных проектов.</p></div>
 <div class="merge-row"><div><strong>Объединить выбранные проекты</strong><p>Для .spine запускается локальный Spine CLI; JSON-экспорт обрабатывается отдельно.</p></div><button id="merge" class="button primary" disabled>MERGE ALL →</button></div>
