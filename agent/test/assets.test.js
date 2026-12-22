@@ -64,6 +64,6 @@ test("scopes atlas-region basename resolution to each source project directory",
     "beta/.atlas-unpacked/hero.png"
   ]);
   assert.equal(plan.missing.length, 0);
-  assert.equal(plan.projects[0].json.skins[0].attachments.slot.hero.path, "alpha____atlas-unpacked__hero.png");
-  assert.equal(plan.projects[1].json.skins[0].attachments.slot.hero.path, "beta____atlas-unpacked__hero.png");
+  assert.equal(plan.projects[0].json.skins[0].attachments.slot.hero.path, "alpha__.atlas-unpacked__hero.png");
+  assert.equal(plan.projects[1].json.skins[0].attachments.slot.hero.path, "beta__.atlas-unpacked__hero.png");
 });
