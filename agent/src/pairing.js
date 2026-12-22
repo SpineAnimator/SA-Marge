@@ -4,7 +4,7 @@ const DEFAULT_MAX_ATTEMPTS = 5;
 const MAX_ALLOWED_ATTEMPTS = 10;
 
 export function createPairingGuard(expectedCode, {maxAttempts = DEFAULT_MAX_ATTEMPTS} = {}) {
-  if (typeof expectedCode !== "string" || !/^\\d{6}$/.test(expectedCode)) {
+  if (typeof expectedCode !== "string" || !/^[0-9]{6}$/.test(expectedCode)) {
     throw new TypeError("Expected pairing code must contain exactly six digits");
   }
   if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > MAX_ALLOWED_ATTEMPTS) {
