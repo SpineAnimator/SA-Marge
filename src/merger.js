@@ -190,7 +190,7 @@ export function mergeSkeletons(projects) {
   if (versions.size > 1) warnings.push("Входные проекты экспортированы из разных версий Spine: " + [...versions].join(", ") + ". Проверьте совместимость.");
   if (versions.size === 1 && !versions.has("4.3.26")) warnings.push("Исходная версия Spine — " + [...versions][0] + ". Для целевого Spine 4.3.26 проверьте/обновите JSON через редактор.");
   if (versions.size === 1) output.skeleton.spine = [...versions][0];
-  warnings.push("Native .spine и binary .skel пока не проходят структурное слияние: этот режим предназначен для JSON. Не выдавайте CLI import за единый скелет.");
+  warnings.push("Native .spine/.skel normalization uses the local Spine CLI before this structural JSON merge; real Spine Editor round-trip remains mandatory.");
   warnings.push("Проверьте итоговый JSON в Spine Editor 4.3.26; weighted mesh индексы переназначены, но runtime/editor validation остаётся обязательной.");
   return {json: output, manifest, warnings};
 }
