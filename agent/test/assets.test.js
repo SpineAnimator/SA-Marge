@@ -52,3 +52,18 @@ test("reports atlas-only region references as unresolved until atlas extraction 
   assert.equal(plan.missing.length, 1);
   assert.match(plan.missing[0].reason, /no matching image/i);
 });
+
+
+test("scopes atlas-region basename resolution to each source project directory", () => {
+  const projects = [
+    project("alpha/project.spine", {hero:{type:"region",path:"hero"}}),
+    project("beta/project.spine", {hero:{type:"region",path:"hero"}})
+  ];
+  const plan = planAttachmentAssets(projects, [
+    "alpha/.atlas-unpacked/hero.png",
+    "beta/.atlas-unpacked/hero.png"
+  ]);
+  assert.equal(plan.missing.length, 0);
+  assert.equal(plan.projects[0].json.skins[0].attachments.slot.hero.path, "alpha____atlas-unpacked__hero.png");
+  assert.equal(plan.projects[1].json.skins[0].attachments.slot.hero.path, "beta____atlas-unpacked__hero.png");
+});
