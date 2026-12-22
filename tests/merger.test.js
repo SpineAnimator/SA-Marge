@@ -77,16 +77,23 @@ test("rejects source skeletons with dangling bone parents before merging", () =>
   assert.throws(() => mergeSkeletons([a, makeProject("B", "leg", "walk")]), /missing parent bone/i);
 });
 
-test("renames skin-scoped constraint references along with global constraint identifiers", () => {
+test("remaps all four skin-scoped constraint families when duplicate identifiers collide", () => {
   const a = makeProject("A", "arm", "idle");
   const b = makeProject("B", "arm", "idle");
-  a.json.ik = [{name:"aim", bones:["arm"], target:"root"}];
-  b.json.ik = [{name:"aim", bones:["arm"], target:"root"}];
-  a.json.skins = [{name:"default", ik:[{name:"aim"}], attachments:{body:{}}}];
-  b.json.skins = [{name:"default", ik:[{name:"aim"}], attachments:{body:{}}}];
+  const types = ["ik", "transform", "path", "physics"];
+  for (const type of types) {
+    a.json[type] = [{name:"aim", bones:["arm"], target:"root"}];
+    b.json[type] = [{name:"aim", bones:["arm"], target:"root"}];
+    a.json.skins = a.json.skins || [{name:"default", attachments:{body:{}}}];
+    b.json.skins = b.json.skins || [{name:"default", attachments:{body:{}}}];
+    a.json.skins[0][type] = [{name:"aim"}];
+    b.json.skins[0][type] = [{name:"aim"}];
+  }
 
   const result = mergeSkeletons([a,b]).json;
 
-  assert.equal(result.skins[0].ik[0].name, "aim");
-  assert.equal(result.skins[1].ik[0].name, "aim_2");
+  for (const type of types) {
+    assert.equal(result.skins[0][type][0].name, "aim", type + " first project");
+    assert.equal(result.skins[1][type][0].name, "aim_2", type + " second project");
+  }
 });
