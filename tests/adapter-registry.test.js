@@ -81,7 +81,7 @@ test("loads only the immutable raw manifest with anonymous read-only fetch setti
     return {ok: true, status: 200, text: async () => JSON.stringify(registry())};
   });
   assert.equal(requestUrl, adapterRegistrySource);
-  assert.ok(requestUrl.includes("/tools-adapter/496ed9855e4ddffae3637d85f339c94b850a2a8b/adapter-registry.json"));
+  assert.ok(requestUrl.includes("/tools-adapter/4d53d0f8c05715d932f323b62b65fbce786ebc85/adapter-registry.json"));
   assert.equal(requestOptions.credentials, "omit");
   assert.equal(requestOptions.redirect, "error");
   assert.equal(loaded.adapters[0].id, "psd-to-spine-browser");
