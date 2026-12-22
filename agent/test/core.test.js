@@ -31,3 +31,11 @@ test("builds sequential Spine project imports into one output project", () => {
 test("requires at least two native Spine projects", () => {
   assert.throws(() => buildImportArgs(["/tmp/one.spine"], "/tmp/out.spine"));
 });
+
+test("accepts JSON and binary skeleton exports alongside native projects", () => {
+  const args = buildImportArgs(["/tmp/a/export.json","/tmp/b/export.skel"],"/tmp/out/merged.spine");
+  assert.deepEqual(args,["-i","/tmp/a/export.json","-o","/tmp/out/merged.spine","-r","-i","/tmp/b/export.skel","-o","/tmp/out/merged.spine","-r"]);
+});
+test("rejects unrelated files as skeleton inputs", () => {
+  assert.throws(() => buildImportArgs(["/tmp/a/readme.txt","/tmp/b/export.skel"],"/tmp/out/merged.spine"));
+});

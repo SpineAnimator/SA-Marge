@@ -1,0 +1,19 @@
+name: SA-Marge PR checks
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [feat/**]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - run: node --check app.js && node --check agent/src/server.js && node --check agent/src/catbox.js
+      - run: cd agent && npm test

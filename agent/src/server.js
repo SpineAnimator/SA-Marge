@@ -7,6 +7,10 @@ import {createHash, randomBytes, randomInt, randomUUID, timingSafeEqual} from "n
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {safeRelativePath, findImageDuplicates, buildImportArgs} from "./core.js";
+import {downloadCatboxFile} from "./catbox.js";
+import {mergeSkeletons} from "../../src/merger.js";
+import {planAttachmentAssets} from "./assets.js";
+import {assertSpineVersion, normalizeSkeletonInput, createUnifiedSpineProject, unpackAtlas, packUnifiedAtlas} from "./spine-cli.js";
 
 const execFileAsync = promisify(execFile);
 const ROOT = path.join(os.tmpdir(), "sa-marge-local-agent");
@@ -14,11 +18,11 @@ const PORT = Number(process.env.SA_MARGE_PORT || 43127);
 const ORIGINS = new Set(["https://spineanimator.github.io","http://localhost:8080","http://127.0.0.1:8080"]);
 const MAX_FILE = 128 * 1024 * 1024;
 const MAX_TOTAL = 1024 * 1024 * 1024;
-const ALLOWED = new Set([".spine",".png",".jpg",".jpeg",".webp",".gif",".bmp",".tga",".atlas",".txt",".json"]);
+const ALLOWED = new Set([".spine",".skel",".png",".jpg",".jpeg",".webp",".gif",".bmp",".tga",".atlas",".txt",".json"]);
 const PAIR_CODE = String(randomInt(100000, 1000000));
 const TOKEN = randomBytes(32).toString("hex");
 const jobs = new Map();
-let paired = false;\nlet pairAttempts = 0;
+let paired = false;
 
 function send(res, status, data, headers={}) {
   res.writeHead(status, {"content-type":"application/json; charset=utf-8", "cache-control":"no-store", ...headers});
@@ -80,51 +84,108 @@ async function createJob(body) {
 async function mergeJob(job) {
   const missing=job.manifest.filter(item=>!item.uploaded);
   if (missing.length) throw new Error("Files are still missing: "+missing.map(x=>x.path).slice(0,5).join(", "));
-  const projects=job.manifest.filter(item=>item.path.toLowerCase().endsWith(".spine")).map(item=>path.join(job.dir,item.path));
-  const outputDir=path.join(job.dir,"output");
-  await fs.mkdir(outputDir,{recursive:true});
-  const outputProject=path.join(outputDir,"SA-Marge-merged.spine");
-  const cli=process.env.SPINE_CLI || "/Applications/Spine.app/Contents/MacOS/Spine";
-  await fs.access(cli);
-  const versionResult=await run(cli,["-v"],120000);
-  const cliVersion=(versionResult.stdout+" "+versionResult.stderr).trim();
-  if (!/4\.3\.26/.test(cliVersion)) throw new Error("Spine CLI 4.3.26 is required. Detected: "+(cliVersion.slice(0,180)||"unknown version"));
+  const skeletonItems=job.manifest.filter(item=>[".spine",".json",".skel"].includes(path.extname(item.path).toLowerCase()));
+  if (skeletonItems.length<2) throw Object.assign(new Error("At least two skeleton inputs are required"),{status:422});
   job.status="MERGING";
-  const args=buildImportArgs(projects,outputProject);
-  const cliResult=await run(cli,args);
-  const stat=await fs.stat(outputProject);
-  if (!stat.isFile() || stat.size===0) throw new Error("Spine CLI did not produce a valid project file");
-  job.status="VERIFYING";
-  const info=await run(cli,["-i",outputProject],120000);
-  const imageFiles=job.manifest.filter(item=>[".png",".jpg",".jpeg",".webp",".gif",".bmp",".tga"].includes(path.extname(item.path).toLowerCase()));
-  const duplicates=findImageDuplicates(job.manifest.filter(item=>imageFiles.some(img=>img.path===item.path)));
+  const cli=process.env.SPINE_CLI||"/Applications/Spine.app/Contents/MacOS/Spine";
+  const hasNative=skeletonItems.some(item=>[".spine",".skel"].includes(path.extname(item.path).toLowerCase()));
+  if (hasNative) await assertSpineVersion(cli);
+  const inputs=[];
+  for (let index=0;index<skeletonItems.length;index++) {
+    const item=skeletonItems[index];
+    const file=path.join(job.dir,item.path);
+    try {
+      const normalized=await normalizeSkeletonInput({cli,inputPath:file,workspace:path.join(job.dir,"work",String(index))});
+      inputs.push(...normalized.map(project=>({...project,sourcePath:item.path})));
+    } catch(error) {
+      throw Object.assign(new Error("Unable to normalize "+item.path+": "+error.message),{status:422});
+    }
+  }
+  if (inputs.length<2) throw Object.assign(new Error("The selected inputs produced fewer than two skeletons"),{status:422});
+  const assetItems=job.manifest.filter(item=>![".spine",".json",".skel"].includes(path.extname(item.path).toLowerCase()));
+  const imageItems=assetItems.filter(item=>[".png",".jpg",".jpeg",".webp",".gif",".bmp",".tga"].includes(path.extname(item.path).toLowerCase()));
+  const atlasItems=assetItems.filter(item=>item.path.toLowerCase().endsWith(".atlas") || item.path.toLowerCase().endsWith(".atlas.txt"));
+  const extractedImagePaths=[];
+  if (hasNative) {
+    for (let atlasIndex=0;atlasIndex<atlasItems.length;atlasIndex++) {
+      const atlas=atlasItems[atlasIndex];
+      const atlasDirectory=path.posix.dirname(atlas.path.replaceAll("\\","/"));
+      const related=inputs.filter(project=>{
+        const sourceDirectory=path.posix.dirname(String(project.sourcePath||"").replaceAll("\\","/"));
+        return sourceDirectory==="." || atlasDirectory===sourceDirectory || atlasDirectory.startsWith(sourceDirectory+"/");
+      });
+      if (!related.length) continue;
+      const atlasPath=path.join(job.dir,atlas.path);
+      const groups=new Map();
+      for (const project of related) {
+        const sourceDirectory=path.posix.dirname(String(project.sourcePath||"").replaceAll("\\","/"));
+        const group=groups.get(sourceDirectory)||[];
+        group.push(project);
+        groups.set(sourceDirectory,group);
+      }
+      for (const [sourceDirectory,group] of groups) {
+        const outputDirectory=path.join(job.dir,sourceDirectory,".sa-marge-atlas-unpacked",String(atlasIndex));
+        const files=await unpackAtlas({
+          cli,atlasPath,imagesDirectory:path.dirname(atlasPath),outputDirectory,
+          projectPaths:group.map(project=>project.projectPath)
+        });
+        extractedImagePaths.push(...files.map(file=>path.relative(job.dir,file)));
+      }
+    }
+  }
+  const assetPlan=planAttachmentAssets(inputs,[...imageItems.map(item=>item.path),...extractedImagePaths]);
+  if (assetPlan.missing.length) throw Object.assign(new Error("Attachment images could not be resolved safely: "+assetPlan.missing.slice(0,5).map(item=>item.project+"/"+item.slot+"/"+item.attachment+" ("+item.reason+")").join("; ")),{status:422});
+  const merged=mergeSkeletons(assetPlan.projects);
+  merged.json.skeleton.images="images/";
+  const rootBones=merged.json.bones.filter(bone=>!bone.parent);
+  const boneNames=new Set(merged.json.bones.map(bone=>bone.name));
+  if (rootBones.length!==1 || rootBones[0].name!=="root") throw new Error("Unified merge validation failed: output must contain exactly one root bone.");
+  for (const bone of merged.json.bones) if (bone.parent && !boneNames.has(bone.parent)) throw new Error("Unified merge validation failed: missing parent bone "+bone.parent);
+  for (const slot of merged.json.slots) if (!boneNames.has(slot.bone)) throw new Error("Unified merge validation failed: slot references missing bone "+slot.bone);
+  const outputDir=path.join(job.dir,"output");
+  await fs.rm(outputDir,{recursive:true,force:true});
+  await fs.mkdir(outputDir,{recursive:true});
+  const outputJson=path.join(outputDir,"SA-Marge-unified-skeleton.json");
+  await fs.writeFile(outputJson,JSON.stringify(merged.json,null,2));
+  const duplicates=findImageDuplicates(imageItems);
+  const imagesRoot=path.join(outputDir,"images");
+  await fs.mkdir(imagesRoot,{recursive:true});
+  for (const item of assetPlan.copies) {
+    const source=path.join(job.dir,item.sourcePath), destination=path.join(imagesRoot,item.outputPath);
+    await fs.copyFile(source,destination);
+  }
   const assetRoot=path.join(outputDir,"source-assets");
   await fs.mkdir(assetRoot,{recursive:true});
-  for (const item of job.manifest) {
-    if (item.path.toLowerCase().endsWith(".spine")) continue;
-    const source=path.join(job.dir,item.path);
-    const destination=path.join(assetRoot,item.path);
+  for (const item of assetItems) {
+    const source=path.join(job.dir,item.path), destination=path.join(assetRoot,item.path);
     await fs.mkdir(path.dirname(destination),{recursive:true});
     await fs.copyFile(source,destination);
   }
+  let nativeProject=null, atlasResult=null;
+  if (hasNative) {
+    nativeProject=await createUnifiedSpineProject({cli,jsonPath:outputJson,outputPath:path.join(outputDir,"SA-Marge-unified.spine")});
+    if (assetPlan.copies.length) {
+      atlasResult=await packUnifiedAtlas({cli,imagesDirectory:imagesRoot,outputDirectory:outputDir,projectPath:nativeProject.projectPath});
+    }
+  }
   const report={
-    status:"CLI_IMPORT_AND_PROJECT_INFO_PASS",
-    spineCli:cli,
-    spineVersion:cliVersion,
-    importedProjects:projects.map(file=>path.basename(file)),
-    outputProject:path.basename(outputProject),
-    sourceAssetFiles:imageFiles.length,
-    identicalImageGroups:duplicates,
-    imagePolicy:"Original image files are preserved. Duplicate hashes are reported, not deleted or path-rewritten.",
-    atlasPolicy:"Atlas repacking is not automatic in this build; validate image paths and pack settings in Spine Editor 4.3.26.",
-    cliInfo:info.stdout.slice(0,12000),
-    cliLog:cliResult.stdout.slice(0,12000)
+    status:"UNIFIED_JSON_SKELETON_PASS",skeletonCount:1,sourceSkeletonCount:inputs.length,
+    sourceFiles:skeletonItems.map(item=>item.path),outputProject:nativeProject?path.basename(nativeProject.projectPath):path.basename(outputJson),
+    nativeProjectCreated:Boolean(nativeProject),
+    textureStatus:atlasResult?"ATTACHMENT_PATHS_RECONCILED_AND_ATLAS_PACKED":"ATTACHMENT_PATHS_RECONCILED_ATLAS_PACK_SKIPPED_OR_PENDING",
+    attachmentImagesResolved:assetPlan.copies.length,
+    atlasPacked:Boolean(atlasResult),atlasFile:atlasResult?path.basename(atlasResult.atlasPath):null,atlasPages:atlasResult?.pages||[],
+    bones:merged.json.bones.length,slots:merged.json.slots.length,skins:merged.json.skins.length,
+    animations:Object.keys(merged.json.animations).length,sourceAssetFiles:imageItems.length,
+    identicalImageGroups:duplicates,warnings:merged.warnings,manifest:merged.manifest,
+    validation:{oneRoot:true,parentReferences:true,slotBoneReferences:true,attachmentPathsResolved:true,atlasPacked:hasNative?Boolean(atlasResult):false},
+    nativeFormats:hasNative?"Native .spine/.skel inputs were normalized through Spine CLI, structurally merged as JSON into one skeleton, and imported into a new .spine project.":"No native source formats were supplied.",
+    spineCliInfo:nativeProject?.info||null
   };
   await fs.writeFile(path.join(outputDir,"merge-report.json"),JSON.stringify(report,null,2));
   const zipPath=path.join(job.dir,"SA-Marge-merged-project.zip");
   await run("/usr/bin/ditto",["-c","-k","--sequesterRsrc","--keepParent",outputDir,zipPath],120000);
-  job.status="COMPLETED";
-  job.result={downloadUrl:"/v1/jobs/"+job.id+"/download",report};
+  job.status="COMPLETED";job.result={downloadUrl:"/v1/jobs/"+job.id+"/download",report};
   return job.result;
 }
 
@@ -144,6 +205,31 @@ const server=http.createServer(async(req,res)=>{
       return send(res,200,{token:TOKEN});
     }
     if (!paired || !authorized(req)) return send(res,401,{error:{code:"UNAUTHORIZED",message:"Pair this local agent first"}});
+    if (req.method==="POST" && url.pathname==="/v1/jobs/from-catbox") {
+      const body=await jsonBody(req);
+      if (!Array.isArray(body.files) || !body.files.length || body.files.length>100) throw Object.assign(new Error("Provide between 1 and 100 Catbox file links"),{status:422});
+      const downloaded=[];
+      let total=0;
+      for (const entry of body.files) {
+        if (!entry || typeof entry.url!=="string" || typeof entry.path!=="string") throw Object.assign(new Error("Each Catbox entry requires url and path"),{status:422});
+        const relative=safeRelativePath(entry.path);
+        const ext=path.extname(relative).toLowerCase();
+        if (!ALLOWED.has(ext)) throw Object.assign(new Error("Unsupported file type: "+ext),{status:422});
+        const file=await downloadCatboxFile(entry.url);
+        total+=file.data.length;
+        if (total>MAX_TOTAL) throw Object.assign(new Error("Catbox import exceeds 1 GB"),{status:413});
+        downloaded.push({path:relative,data:file.data,sha256:createHash("sha256").update(file.data).digest("hex")});
+      }
+      const job=await createJob({files:downloaded.map(file=>({path:file.path,size:file.data.length,sha256:file.sha256}))});
+      for (const file of downloaded) {
+        const destination=path.join(job.dir,file.path);
+        await fs.mkdir(path.dirname(destination),{recursive:true});
+        await fs.writeFile(destination,file.data,{flag:"wx"});
+        const item=job.manifest.find(entry=>entry.path===file.path);
+        item.uploaded=true;
+      }
+      return send(res,201,{id:job.id,status:job.status,files:job.manifest.length,source:"catbox"});
+    }
     if (req.method==="POST" && url.pathname==="/v1/jobs") {
       const job=await createJob(await jsonBody(req));
       return send(res,201,{id:job.id,status:job.status,files:job.manifest.length});
