@@ -24,7 +24,7 @@ async function reservePort() {
 }
 
 function fakeCliSource() {
-  return String.raw\`#!/usr/bin/env node
+  return String.raw`#!/usr/bin/env node
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -75,7 +75,7 @@ if (args.length === 1 && args[0] === "-v") {
   process.stderr.write("Unexpected fake Spine CLI arguments: "+JSON.stringify(args));
   process.exit(2);
 }
-\`;
+`;
 }
 
 async function startAgent(port, cliPath) {
