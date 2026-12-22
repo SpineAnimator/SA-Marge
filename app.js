@@ -1,5 +1,6 @@
 import {mergeSkeletons} from "./src/merger.js";
 import {groupSpineFolderFiles} from "./src/selection.js";
+import {loadAdapterRegistry} from "./src/adapter-registry.js";
 const $ = selector => document.querySelector(selector);
 const projects = [];
 const folderProjects = [];
@@ -7,6 +8,45 @@ let folderSequence = 0;
 const AGENT = "http://127.0.0.1:43127";
 let agentToken = sessionStorage.getItem("saMargeAgentToken") || "";
 const setStatus = (message, warning = false) => { $("#status").textContent = message; $("#status").classList.toggle("warning", warning); };
+
+async function renderAdapterCatalog() {
+  const list = $("#adapterCatalog");
+  const status = $("#adapterCatalogStatus");
+  if (!list || !status) return;
+  try {
+    const registry = await loadAdapterRegistry();
+    const cards = registry.adapters.map(adapter => {
+      const card = document.createElement("article");
+      card.className = "adapter-card";
+      const title = document.createElement("h3");
+      title.textContent = adapter.name;
+      const description = document.createElement("p");
+      description.textContent = adapter.description;
+      const state = document.createElement("p");
+      state.className = "adapter-state";
+      state.textContent = "Статус: " + adapter.status + " · " + adapter.integration;
+      const links = document.createElement("div");
+      links.className = "adapter-links";
+      for (const [label, url] of [["Инструмент", adapter.pagesUrl], ["Исходный код", adapter.sourceUrl], ["Документация", adapter.documentationUrl]]) {
+        if (!url) continue;
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.target = "_blank";
+        anchor.rel = "noopener noreferrer";
+        anchor.textContent = label;
+        links.append(anchor);
+      }
+      card.append(title, description, state, links);
+      return card;
+    });
+    list.replaceChildren(...cards);
+    status.textContent = "Реестр v" + registry.schemaVersion + " · обновлён " + registry.updatedAt + " · " + cards.length + " адаптеров";
+  } catch {
+    list.replaceChildren();
+    status.textContent = "Каталог временно недоступен. Объединение проектов продолжает работать независимо от каталога.";
+  }
+}
+
 const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 const nativeProjects = () => folderProjects.reduce((sum, folder) => sum + folder.spineFiles.length, 0);
 function render() {
@@ -166,3 +206,6 @@ $("#merge").addEventListener("click", async () => {
     }
   } catch(error) {setStatus(error.message,true);}
 });
+
+
+renderAdapterCatalog();
