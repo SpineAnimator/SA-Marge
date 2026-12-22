@@ -159,3 +159,27 @@ test("rejects slot attachment timelines that reference missing attachments", () 
   a.json.animations.idle.slots = {body:{attachment:[{time:0,name:"does-not-exist"}]}};
   assert.throws(() => mergeSkeletons([a,b]), /attachment timeline.*does-not-exist/i);
 });
+
+
+test("remaps physics constraint animation timelines when constraint names collide", () => {
+  const a = makeProject("A", "arm", "idle");
+  const b = makeProject("B", "leg", "walk");
+  a.json.physics = [{name:"wind", bones:["arm"], target:"root"}];
+  b.json.physics = [{name:"wind", bones:["leg"], target:"root"}];
+  a.json.animations.idle.physics = {wind:{inertia:[{time:0,value:0.4}], strength:[{time:1,value:0.8}]}};
+  b.json.animations.walk.physics = {wind:{inertia:[{time:0,value:0.2}], strength:[{time:1,value:0.6}]}};
+  const result = mergeSkeletons([a,b]).json;
+  assert.deepEqual(result.animations.idle.physics.wind, {
+    inertia:[{time:0,value:0.4}], strength:[{time:1,value:0.8}]
+  });
+  assert.deepEqual(result.animations.walk.physics.wind_2, {
+    inertia:[{time:0,value:0.2}], strength:[{time:1,value:0.6}]
+  });
+});
+
+test("rejects event timelines that reference undefined event data", () => {
+  const a = makeProject("A", "arm", "idle");
+  const b = makeProject("B", "leg", "walk");
+  a.json.animations.idle.events = [{time:0,name:"undefined-event"}];
+  assert.throws(() => mergeSkeletons([a,b]), /event timeline.*undefined-event/i);
+});
