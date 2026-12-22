@@ -60,10 +60,10 @@ async function addFiles(fileList) {
         await addFolderFiles(virtualFiles);
       } catch (error) { setStatus("Не удалось прочитать " + file.name + ": " + error.message, true); }
     } else if (file.name.toLowerCase().endsWith(".json")) await addJson(file);
-    else if (file.name.toLowerCase().endsWith(".spine")) {
+    else if ([".spine",".skel"].includes(file.name.slice(file.name.lastIndexOf(".")).toLowerCase())) {
       folderProjects.push({id: ++folderSequence, name: file.name, files: [file], spineFiles: [file], images: [], jsonFiles: []});
       render();
-      setStatus("Файл .spine принят. Для него добавьте связанные текстуры в ту же папку проекта.", true);
+      setStatus("Файл "+file.name.slice(file.name.lastIndexOf("."))+" принят. Для структурного объединения сейчас нужен JSON-экспорт; native .spine/.skel пока нельзя объединить в один скелет.", true);
     }
   }
 }
@@ -101,7 +101,7 @@ async function mergeNativeWithAgent() {
     const relative=file.webkitRelativePath || file.name;
     allFiles.push({file,path:"project_"+folder.id+"/"+relative.replaceAll("\\","/")});
   }
-  if (allFiles.filter(item=>item.file.name.toLowerCase().endsWith(".spine")).length<2) throw new Error("Добавьте минимум два native .spine проекта.");
+  if (allFiles.filter(item=>[".spine",".json",".skel"].includes(item.file.name.slice(item.file.name.lastIndexOf(".")).toLowerCase())).length<2) throw new Error("Добавьте минимум два файла скелета.");
   const manifest=[];
   for (const item of allFiles) {
     const digest=await crypto.subtle.digest("SHA-256",await item.file.arrayBuffer());
@@ -139,6 +139,7 @@ $("#importCatbox").addEventListener("click", async () => {
       return {url:line.slice(0,separator).trim(),path:line.slice(separator+1).trim()};
     });
     if(entries.filter(item=>[".spine",".json",".skel"].includes(item.path.toLowerCase().slice(item.path.lastIndexOf(".")))).length<2) throw new Error("Для объединения нужны минимум два skeleton-файла (.spine, .json или .skel); добавьте связанные текстуры и atlas.");
+    if(entries.some(item=>!item.path.toLowerCase().endsWith(".json") && [".spine",".skel"].includes(item.path.toLowerCase().slice(item.path.lastIndexOf("."))))) throw new Error("Пока доступно настоящее объединение в один скелет только для Spine JSON. .spine/.skel принимаются для загрузки, но структурный адаптер ещё не реализован.");
     setStatus("Локальный агент загружает файлы из Catbox…");
     const created=await agentRequest("/v1/jobs/from-catbox",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({files:entries})});
     const job=await created.json();
@@ -150,8 +151,8 @@ $("#importCatbox").addEventListener("click", async () => {
     const anchor=document.createElement("a");anchor.href=url;anchor.download="SA-Marge-catbox-import.zip";anchor.click();
     setTimeout(()=>URL.revokeObjectURL(url),1500);
     $("#report").hidden=false;
-    $("#report").innerHTML="<h3>Импорт Catbox завершён</h3><p>"+escapeHtml(result.report.importedProjects.join(", "))+"</p><p>"+result.report.sourceAssetFiles+" файлов изображений сохранено.</p><p class='warning'>Проверьте структуру скелетов и текстуры в Spine Editor 4.3.26. CLI import может сохранить несколько скелетов; это ещё не подтверждает требование единого скелета.</p>";
-    setStatus("Архив получен. Проверка в Spine Editor 4.3.26 обязательна.");
+    $("#report").innerHTML="<h3>Единый JSON-скелет собран</h3><p>"+escapeHtml(result.report.importedProjects.join(", "))+"</p><p>"+result.report.sourceAssetFiles+" файлов изображений сохранено.</p><p class='warning'>Собран один JSON-скелет. Проверьте его в Spine Editor 4.3.26; atlas и пути текстур пока требуют отдельной проверки.</p>";
+    setStatus("Единый JSON-скелет собран. Проверка в Spine Editor 4.3.26 обязательна.");
   } catch(error) {setStatus(error.message,true);}
 });
 
