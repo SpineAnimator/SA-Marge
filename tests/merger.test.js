@@ -70,3 +70,9 @@ test("rejects malformed weighted mesh data rather than emitting broken bone refe
   a.json.skins={default:{body:{mesh:{type:"mesh",worldVerticesLength:1,vertices:[2,0,0,0,1]}}}};
   assert.throws(()=>mergeSkeletons([a,b]),/weighted mesh/i);
 });
+
+test("rejects source skeletons with dangling bone parents before merging", () => {
+  const a = makeProject("A", "arm", "idle");
+  a.json.bones[1].parent = "missing-parent";
+  assert.throws(() => mergeSkeletons([a, makeProject("B", "leg", "walk")]), /missing parent bone/i);
+});
