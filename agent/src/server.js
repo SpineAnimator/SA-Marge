@@ -9,6 +9,7 @@ import {promisify} from "node:util";
 import {safeRelativePath, findImageDuplicates, buildImportArgs} from "./core.js";
 import {downloadCatboxFile} from "./catbox.js";
 import {mergeSkeletons} from "../../src/merger.js";
+import {assertSpineVersion, normalizeSkeletonInput, createUnifiedSpineProject} from "./spine-cli.js";
 
 const execFileAsync = promisify(execFile);
 const ROOT = path.join(os.tmpdir(), "sa-marge-local-agent");
@@ -84,18 +85,22 @@ async function mergeJob(job) {
   if (missing.length) throw new Error("Files are still missing: "+missing.map(x=>x.path).slice(0,5).join(", "));
   const skeletonItems=job.manifest.filter(item=>[".spine",".json",".skel"].includes(path.extname(item.path).toLowerCase()));
   if (skeletonItems.length<2) throw Object.assign(new Error("At least two skeleton inputs are required"),{status:422});
-  if (skeletonItems.some(item=>path.extname(item.path).toLowerCase()!==".json")) {
-    throw Object.assign(new Error("UNIFIED_MERGE_UNAVAILABLE: structural one-skeleton merge is currently enabled for Spine JSON exports only. Native .spine and binary .skel are accepted for intake but will not be passed through CLI import as a false unified merge."),{status:422,code:"UNIFIED_MERGE_UNAVAILABLE"});
-  }
   job.status="MERGING";
+  const cli=process.env.SPINE_CLI||"/Applications/Spine.app/Contents/MacOS/Spine";
+  const hasNative=skeletonItems.some(item=>[".spine",".skel"].includes(path.extname(item.path).toLowerCase()));
+  if (hasNative) await assertSpineVersion(cli);
   const inputs=[];
-  for (const item of skeletonItems) {
+  for (let index=0;index<skeletonItems.length;index++) {
+    const item=skeletonItems[index];
     const file=path.join(job.dir,item.path);
-    let json;
-    try { json=JSON.parse(await fs.readFile(file,"utf8")); }
-    catch { throw Object.assign(new Error("Invalid Spine JSON: "+item.path),{status:422}); }
-    inputs.push({name:item.path,json});
+    try {
+      const normalized=await normalizeSkeletonInput({cli,inputPath:file,workspace:path.join(job.dir,"work",String(index))});
+      inputs.push(...normalized);
+    } catch(error) {
+      throw Object.assign(new Error("Unable to normalize "+item.path+": "+error.message),{status:422});
+    }
   }
+  if (inputs.length<2) throw Object.assign(new Error("The selected inputs produced fewer than two skeletons"),{status:422});
   const merged=mergeSkeletons(inputs);
   const rootBones=merged.json.bones.filter(bone=>!bone.parent);
   const boneNames=new Set(merged.json.bones.map(bone=>bone.name));
@@ -106,6 +111,8 @@ async function mergeJob(job) {
   await fs.mkdir(outputDir,{recursive:true});
   const outputJson=path.join(outputDir,"SA-Marge-unified-skeleton.json");
   await fs.writeFile(outputJson,JSON.stringify(merged.json,null,2));
+  let nativeProject=null;
+  if (hasNative) nativeProject=await createUnifiedSpineProject({cli,jsonPath:outputJson,outputPath:path.join(outputDir,"SA-Marge-unified.spine")});
   const assetItems=job.manifest.filter(item=>![".spine",".json",".skel"].includes(path.extname(item.path).toLowerCase()));
   const imageItems=assetItems.filter(item=>[".png",".jpg",".jpeg",".webp",".gif",".bmp",".tga"].includes(path.extname(item.path).toLowerCase()));
   const duplicates=findImageDuplicates(imageItems);
@@ -118,12 +125,15 @@ async function mergeJob(job) {
   }
   const report={
     status:"UNIFIED_JSON_SKELETON_PASS",skeletonCount:1,sourceSkeletonCount:skeletonItems.length,
-    sourceFiles:skeletonItems.map(item=>item.path),outputProject:path.basename(outputJson),
+    sourceFiles:skeletonItems.map(item=>item.path),outputProject:nativeProject?path.basename(nativeProject.projectPath):path.basename(outputJson),
+    nativeProjectCreated:Boolean(nativeProject),
+    textureStatus:"SOURCE_ASSETS_PRESERVED_PATH_RECONCILIATION_AND_ATLAS_REPACK_PENDING",
     bones:merged.json.bones.length,slots:merged.json.slots.length,skins:merged.json.skins.length,
     animations:Object.keys(merged.json.animations).length,sourceAssetFiles:imageItems.length,
     identicalImageGroups:duplicates,warnings:merged.warnings,manifest:merged.manifest,
     validation:{oneRoot:true,parentReferences:true,slotBoneReferences:true},
-    nativeFormats:"Native .spine and binary .skel structural merge is not implemented; those formats are not reported as merged."
+    nativeFormats:hasNative?"Native .spine/.skel inputs were normalized through Spine CLI, structurally merged as JSON into one skeleton, and imported into a new .spine project.":"No native source formats were supplied.",
+    spineCliInfo:nativeProject?.info||null
   };
   await fs.writeFile(path.join(outputDir,"merge-report.json"),JSON.stringify(report,null,2));
   const zipPath=path.join(job.dir,"SA-Marge-merged-project.zip");
