@@ -148,6 +148,17 @@ function validateSource(project, index) {
   for (const [animationName, animation] of Object.entries(object(source.animations))) {
     for (const name of Object.keys(object(animation.bones))) if (!bones.has(name)) fail("animation «" + animationName + "» references missing bone timeline: " + name);
     for (const name of Object.keys(object(animation.slots))) if (!slots.has(name)) fail("animation «" + animationName + "» references missing slot timeline: " + name);
+    for (const [slotName, timelines] of Object.entries(object(animation.slots))) {
+      const availableAttachments = new Set();
+      for (const skin of skinSource) {
+        for (const attachmentName of Object.keys(object(object(skin.attachments)[slotName]))) availableAttachments.add(attachmentName);
+      }
+      for (const frame of list(object(timelines).attachment)) {
+        if (frame?.name != null && !availableAttachments.has(frame.name)) {
+          fail("animation «" + animationName + "» attachment timeline references missing attachment: " + frame.name);
+        }
+      }
+    }
     for (const type of ["ik", "transform", "path", "physics"]) for (const name of Object.keys(object(animation[type]))) {
       if (!constraintNames[type].has(name)) fail("animation «" + animationName + "» references missing " + type + " constraint: " + name);
     }
