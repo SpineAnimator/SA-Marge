@@ -117,3 +117,27 @@ test("packs a unified atlas using the final project for mesh-aware packing", asy
   assert.equal(result.atlasPath,path.join(outputDirectory,"SA-Marge.atlas"));
   assert.deepEqual(result.pages,["SA-Marge.png"]);
 });
+
+
+test("does not accept stale atlas unpack output after a failed CLI run", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "sa-marge-atlas-stale-unpack-"));
+  const outputDirectory = path.join(dir,"unpacked");
+  await fs.mkdir(outputDirectory);
+  await fs.writeFile(path.join(outputDirectory,"stale.png"),"old");
+  const {unpackAtlas} = await import("../src/spine-cli.js");
+  await assert.rejects(unpackAtlas({cli:"/fake/Spine",atlasPath:path.join(dir,"source.atlas"),imagesDirectory:dir,outputDirectory,run:async()=>({stdout:"",stderr:""})}),/produced no image regions/i);
+});
+
+test("does not accept stale atlas pages after a failed CLI pack", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "sa-marge-atlas-stale-pack-"));
+  const imagesDirectory = path.join(dir,"images");
+  const outputDirectory = path.join(dir,"output");
+  const projectPath = path.join(dir,"output","SA-Marge-unified.spine");
+  await fs.mkdir(imagesDirectory);
+  await fs.mkdir(outputDirectory);
+  await fs.writeFile(projectPath,"project");
+  await fs.writeFile(path.join(outputDirectory,"SA-Marge.atlas"),"old");
+  await fs.writeFile(path.join(outputDirectory,"SA-Marge.png"),"old");
+  const {packUnifiedAtlas} = await import("../src/spine-cli.js");
+  await assert.rejects(packUnifiedAtlas({cli:"/fake/Spine",imagesDirectory,outputDirectory,projectPath,run:async()=>({stdout:"",stderr:""})}),/did not create the expected atlas/i);
+});
