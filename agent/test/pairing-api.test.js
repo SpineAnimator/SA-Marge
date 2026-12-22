@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
+import http from "node:http";
 import net from "node:net";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
@@ -131,6 +132,100 @@ test("HTTP pairing issues a bearer token once and protects the job API", async (
     });
     assert.equal(withToken.status, 404,
       "authenticated request must pass the bearer gate and reach route matching");
+  } finally {
+    agent.child.kill("SIGTERM");
+  }
+});
+
+
+function requestWithHostHeader(port, host) {
+  return new Promise((resolve, reject) => {
+    const request = http.request({
+      hostname: "127.0.0.1",
+      port,
+      path: "/v1/health",
+      method: "GET",
+      headers: {host}
+    }, response => {
+      const chunks = [];
+      response.on("data", chunk => chunks.push(chunk));
+      response.on("end", () => resolve({
+        status: response.statusCode,
+        headers: response.headers,
+        body: Buffer.concat(chunks).toString("utf8")
+      }));
+    });
+    request.once("error", reject);
+    request.end();
+  });
+}
+
+test("rejects foreign browser origins and accepts only the configured Pages origin", async () => {
+  const port = await reservePort();
+  const agent = await startAgent(port);
+
+  try {
+    const denied = await fetch(agent.baseUrl + "/v1/health", {
+      headers: {origin: "https://attacker.example"}
+    });
+    assert.equal(denied.status, 403);
+    assert.equal((await denied.json()).error.code, "ORIGIN_DENIED");
+    assert.equal(denied.headers.get("access-control-allow-origin"), null);
+
+    const allowed = await fetch(agent.baseUrl + "/v1/health", {
+      headers: {origin: "https://spineanimator.github.io"}
+    });
+    assert.equal(allowed.status, 200);
+    assert.equal(allowed.headers.get("access-control-allow-origin"), "https://spineanimator.github.io");
+    assert.equal(allowed.headers.get("access-control-allow-credentials"), null);
+  } finally {
+    agent.child.kill("SIGTERM");
+  }
+});
+
+test("allows the configured Private Network Access preflight only for the trusted origin", async () => {
+  const port = await reservePort();
+  const agent = await startAgent(port);
+
+  try {
+    const trusted = await fetch(agent.baseUrl + "/v1/pair", {
+      method: "OPTIONS",
+      headers: {
+        origin: "https://spineanimator.github.io",
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "content-type",
+        "access-control-request-private-network": "true"
+      }
+    });
+    assert.equal(trusted.status, 204);
+    assert.equal(trusted.headers.get("access-control-allow-origin"), "https://spineanimator.github.io");
+    assert.equal(trusted.headers.get("access-control-allow-private-network"), "true");
+    assert.match(trusted.headers.get("access-control-allow-methods"), /POST/);
+
+    const foreign = await fetch(agent.baseUrl + "/v1/pair", {
+      method: "OPTIONS",
+      headers: {
+        origin: "https://attacker.example",
+        "access-control-request-method": "POST",
+        "access-control-request-private-network": "true"
+      }
+    });
+    assert.equal(foreign.status, 403);
+    assert.equal((await foreign.json()).error.code, "ORIGIN_DENIED");
+    assert.equal(foreign.headers.get("access-control-allow-private-network"), null);
+  } finally {
+    agent.child.kill("SIGTERM");
+  }
+});
+
+test("rejects a spoofed non-loopback Host header even when the TCP socket connects to loopback", async () => {
+  const port = await reservePort();
+  const agent = await startAgent(port);
+
+  try {
+    const response = await requestWithHostHeader(port, "attacker.example");
+    assert.equal(response.status, 403);
+    assert.equal(JSON.parse(response.body).error.code, "HOST_DENIED");
   } finally {
     agent.child.kill("SIGTERM");
   }
