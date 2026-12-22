@@ -126,12 +126,24 @@ function validateSource(project, index) {
     }
   }
   const skinSource = Array.isArray(source.skins) ? source.skins : Object.entries(object(source.skins)).map(([name, attachments]) => ({name, attachments}));
+  const skinsByName = new Map(skinSource.filter(skin => skin?.name).map(skin => [skin.name, skin]));
   for (const skin of skinSource) {
     if (Array.isArray(skin.bones)) for (const name of skin.bones) if (!bones.has(name)) fail("skin «" + skin.name + "» references missing bone: " + name);
     for (const type of ["ik", "transform", "path", "physics"]) for (const item of list(skin[type])) {
       if (!constraintNames[type].has(item.name)) fail("skin «" + skin.name + "» references missing " + type + " constraint: " + item.name);
     }
-    for (const slotName of Object.keys(object(skin.attachments))) if (!slots.has(slotName)) fail("skin «" + skin.name + "» references missing slot: " + slotName);
+    for (const [slotName, attachments] of Object.entries(object(skin.attachments))) {
+      if (!slots.has(slotName)) fail("skin «" + skin.name + "» references missing slot: " + slotName);
+      for (const [attachmentName, attachment] of Object.entries(object(attachments))) {
+        if (attachment?.type !== "linkedmesh" || !attachment.parent) continue;
+        const parentSkinName = attachment.skin || skin.name;
+        const parentSkin = skinsByName.get(parentSkinName);
+        if (!parentSkin) fail("linked mesh «" + attachmentName + "» references missing parent skin: " + parentSkinName);
+        const parentAttachment = object(object(parentSkin.attachments)[slotName])[attachment.parent];
+        if (!parentAttachment) fail("linked mesh «" + attachmentName + "» references missing parent attachment: " + attachment.parent);
+        if (parentAttachment.type !== "mesh" && parentAttachment.type !== "weightedmesh") fail("linked mesh «" + attachmentName + "» parent is not a mesh: " + attachment.parent);
+      }
+    }
   }
   for (const [animationName, animation] of Object.entries(object(source.animations))) {
     for (const name of Object.keys(object(animation.bones))) if (!bones.has(name)) fail("animation «" + animationName + "» references missing bone timeline: " + name);
