@@ -1,9 +1,9 @@
 name: SA-Marge PR checks
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feat/**]
   push:
-    branches: [feat/**]
+    branches: [feat/**, fix/**]
 permissions:
   contents: read
 jobs:

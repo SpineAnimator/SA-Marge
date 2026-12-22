@@ -64,8 +64,8 @@ test("scopes atlas-region basename resolution to each source project directory",
     "beta/.atlas-unpacked/hero.png"
   ]);
   assert.equal(plan.missing.length, 0);
-  assert.equal(plan.projects[0].json.skins[0].attachments.slot.hero.path, "alpha__.atlas-unpacked__hero.png");
-  assert.equal(plan.projects[1].json.skins[0].attachments.slot.hero.path, "beta__.atlas-unpacked__hero.png");
+  assert.equal(plan.projects[0].json.skins[0].attachments.slot.hero.path, "alpha/.atlas-unpacked/hero.png");
+  assert.equal(plan.projects[1].json.skins[0].attachments.slot.hero.path, "beta/.atlas-unpacked/hero.png");
 });
 
 
@@ -77,5 +77,20 @@ test("does not borrow an image from a different source project when a local atta
   const plan = planAttachmentAssets(projects, ["beta/images/body.png"]);
   assert.equal(plan.missing.length, 1);
   assert.equal(plan.missing[0].project, "alpha/project.spine");
-  assert.equal(plan.projects[1].json.skins[0].attachments.slot.body.path, "beta__images__body.png");
+  assert.equal(plan.projects[1].json.skins[0].attachments.slot.body.path, "beta/images/body.png");
+});
+
+
+test("keeps flattened-path collision candidates distinct in the unified images directory", () => {
+  const projects = [
+    project("x/project.spine", {nested:{type:"region",path:"y.png"}}),
+    project("project.spine", {flat:{type:"region",path:"x__y.png"}})
+  ];
+  const plan = planAttachmentAssets(projects, ["x/y.png", "x__y.png"]);
+  assert.equal(plan.missing.length, 0);
+  assert.equal(plan.copies.length, 2);
+  assert.notEqual(plan.copies[0].outputPath, plan.copies[1].outputPath);
+  assert.deepEqual(plan.copies.map(item => item.sourcePath), ["x/y.png", "x__y.png"]);
+  assert.equal(plan.projects[0].json.skins[0].attachments.slot.nested.path, plan.copies[0].outputPath);
+  assert.equal(plan.projects[1].json.skins[0].attachments.slot.flat.path, plan.copies[1].outputPath);
 });

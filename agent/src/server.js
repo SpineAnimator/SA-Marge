@@ -8,6 +8,7 @@ import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {safeRelativePath, findImageDuplicates, buildImportArgs} from "./core.js";
 import {downloadCatboxFile} from "./catbox.js";
+import {assertRemoteViewReady} from "./remote-view-gate.js";
 import {mergeSkeletons} from "../../src/merger.js";
 import {planAttachmentAssets} from "./assets.js";
 import {assertSpineVersion, normalizeSkeletonInput, createUnifiedSpineProject, unpackAtlas, packUnifiedAtlas} from "./spine-cli.js";
@@ -22,6 +23,7 @@ const ALLOWED = new Set([".spine",".skel",".png",".jpg",".jpeg",".webp",".gif","
 const PAIR_CODE = String(randomInt(100000, 1000000));
 const TOKEN = randomBytes(32).toString("hex");
 const jobs = new Map();
+const REMOTE_VIEW_STATUS = Object.freeze({required:true,connected:false,verified:false,reason:"Symbiotyc RemoteView connector is not available in this build"});
 let paired = false;
 
 function send(res, status, data, headers={}) {
@@ -196,8 +198,10 @@ const server=http.createServer(async(req,res)=>{
     if (!["127.0.0.1","localhost","[::1]"].includes(host)) return send(res,403,{error:{code:"HOST_DENIED",message:"Loopback host required"}});
     if (req.method==="OPTIONS") {res.writeHead(204);return res.end();}
     const url=new URL(req.url,"http://127.0.0.1");
-    if (req.method==="GET" && url.pathname==="/v1/health") return send(res,200,{name:"SA-Marge Local Agent",version:"0.1.0",paired,platform:process.platform,remoteView:{required:true,connected:false,reason:"Symbiotyc RemoteView connector is not available in this build"}});
+    if (req.method==="GET" && url.pathname==="/v1/health") return send(res,200,{name:"SA-Marge Local Agent",version:"0.1.0",paired,platform:process.platform,remoteView:REMOTE_VIEW_STATUS});
     if (req.method==="POST" && url.pathname==="/v1/pair") {
+      try { assertRemoteViewReady(REMOTE_VIEW_STATUS); }
+      catch (error) { return send(res,error.status||503,{error:{code:error.code||"REMOTEVIEW_REQUIRED",message:error.message}}); }
       if (paired) return send(res,409,{error:{code:"ALREADY_PAIRED",message:"Agent is already paired"}});
       const body=await jsonBody(req);
       if (String(body.code||"")!==PAIR_CODE) return send(res,401,{error:{code:"PAIRING_FAILED",message:"Invalid one-time pairing code"}});

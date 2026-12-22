@@ -72,7 +72,7 @@ export function planAttachmentAssets(projects, assetPaths) {
         continue;
       }
       const sourcePath = matches[0];
-      const outputPath = sourcePath.replaceAll("/", "__");
+      const outputPath = sourcePath;
       copies.set(sourcePath, {sourcePath,outputPath});
       record.attachment.path = outputPath;
     }
