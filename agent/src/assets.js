@@ -1,10 +1,18 @@
 import path from "node:path";
+import {createHash} from "node:crypto";
 
 const IMAGE_EXTENSIONS = [".png",".jpg",".jpeg",".webp",".gif",".bmp",".tga"];
 const clone = value => JSON.parse(JSON.stringify(value));
 const object = value => value && typeof value === "object" && !Array.isArray(value) ? value : {};
 const normalize = value => String(value || "").replaceAll("\\", "/").replace(/^\.\//, "");
 const basenameWithoutExtension = value => path.posix.basename(value, path.posix.extname(value)).toLowerCase();
+function outputAssetName(sourcePath) {
+  const extension = path.posix.extname(sourcePath).toLowerCase();
+  const originalStem = path.posix.basename(sourcePath, path.posix.extname(sourcePath));
+  const safeStem = originalStem.replace(/[^a-z0-9_-]/gi, "_").slice(0, 64) || "image";
+  const fingerprint = createHash("sha256").update(sourcePath).digest("hex").slice(0, 16);
+  return safeStem + "-" + fingerprint + extension;
+}
 
 function candidatesFor(sourcePath, attachmentPath) {
   const raw = normalize(attachmentPath);
@@ -72,7 +80,7 @@ export function planAttachmentAssets(projects, assetPaths) {
         continue;
       }
       const sourcePath = matches[0];
-      const outputPath = sourcePath.replaceAll("/", "__");
+      const outputPath = outputAssetName(sourcePath);
       copies.set(sourcePath, {sourcePath,outputPath});
       record.attachment.path = outputPath;
     }
