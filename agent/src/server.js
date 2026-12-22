@@ -124,7 +124,7 @@ async function mergeJob(job) {
     await fs.copyFile(source,destination);
   }
   const report={
-    status:"UNIFIED_JSON_SKELETON_PASS",skeletonCount:1,sourceSkeletonCount:skeletonItems.length,
+    status:"UNIFIED_JSON_SKELETON_PASS",skeletonCount:1,sourceSkeletonCount:inputs.length,
     sourceFiles:skeletonItems.map(item=>item.path),outputProject:nativeProject?path.basename(nativeProject.projectPath):path.basename(outputJson),
     nativeProjectCreated:Boolean(nativeProject),
     textureStatus:"SOURCE_ASSETS_PRESERVED_PATH_RECONCILIATION_AND_ATLAS_REPACK_PENDING",
