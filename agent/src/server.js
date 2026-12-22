@@ -15,7 +15,7 @@ const PORT = Number(process.env.SA_MARGE_PORT || 43127);
 const ORIGINS = new Set(["https://spineanimator.github.io","http://localhost:8080","http://127.0.0.1:8080"]);
 const MAX_FILE = 128 * 1024 * 1024;
 const MAX_TOTAL = 1024 * 1024 * 1024;
-const ALLOWED = new Set([".spine",".png",".jpg",".jpeg",".webp",".gif",".bmp",".tga",".atlas",".txt",".json"]);
+const ALLOWED = new Set([".spine",".skel",".png",".jpg",".jpeg",".webp",".gif",".bmp",".tga",".atlas",".txt",".json"]);
 const PAIR_CODE = String(randomInt(100000, 1000000));
 const TOKEN = randomBytes(32).toString("hex");
 const jobs = new Map();
@@ -81,7 +81,7 @@ async function createJob(body) {
 async function mergeJob(job) {
   const missing=job.manifest.filter(item=>!item.uploaded);
   if (missing.length) throw new Error("Files are still missing: "+missing.map(x=>x.path).slice(0,5).join(", "));
-  const projects=job.manifest.filter(item=>item.path.toLowerCase().endsWith(".spine")).map(item=>path.join(job.dir,item.path));
+  const projects=job.manifest.filter(item=>[".spine",".json",".skel"].includes(path.extname(item.path).toLowerCase())).map(item=>path.join(job.dir,item.path));
   const outputDir=path.join(job.dir,"output");
   await fs.mkdir(outputDir,{recursive:true});
   const outputProject=path.join(outputDir,"SA-Marge-merged.spine");
@@ -102,7 +102,7 @@ async function mergeJob(job) {
   const assetRoot=path.join(outputDir,"source-assets");
   await fs.mkdir(assetRoot,{recursive:true});
   for (const item of job.manifest) {
-    if (item.path.toLowerCase().endsWith(".spine")) continue;
+    if ([".spine",".json",".skel"].includes(path.extname(item.path).toLowerCase())) continue;
     const source=path.join(job.dir,item.path);
     const destination=path.join(assetRoot,item.path);
     await fs.mkdir(path.dirname(destination),{recursive:true});
