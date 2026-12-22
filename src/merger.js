@@ -33,19 +33,25 @@ function rewriteConstraint(source, boneMap, slotMap) {
   if (Array.isArray(item.bones)) item.bones = item.bones.map(name => boneMap.get(name) || name);
   return item;
 }
-function rewriteWeightedVertices(vertices, worldVerticesLength, boneIndexMap) {
-  if (!Array.isArray(vertices) || vertices.length === worldVerticesLength * 2) return vertices;
+function rewriteWeightedVertices(vertices, unweightedLength, boneIndexMap, label = "weighted attachment") {
+  if (!Array.isArray(vertices)) return vertices;
+  if (!Number.isInteger(unweightedLength) || unweightedLength < 0) {
+    throw new Error("Невозможно определить формат вершин для " + label + ": отсутствует корректная геометрия.");
+  }
+  if (vertices.length === unweightedLength) return vertices;
   const result = [...vertices];
   let cursor = 0;
   while (cursor < result.length) {
     const count = Number(result[cursor]);
     if (!Number.isInteger(count) || count < 1 || cursor + 1 + count * 4 > result.length) {
-      throw new Error("Некорректный weighted mesh: невозможно безопасно переназначить индексы костей.");
+      throw new Error("Некорректный " + label + ": невозможно безопасно переназначить индексы костей.");
     }
     cursor++;
     for (let i = 0; i < count; i++) {
       const oldIndex = Number(result[cursor]);
-      if (!boneIndexMap.has(oldIndex)) throw new Error("Weighted mesh ссылается на отсутствующий индекс кости: " + oldIndex);
+      if (!Number.isInteger(oldIndex) || !boneIndexMap.has(oldIndex)) {
+        throw new Error("Weighted attachment ссылается на отсутствующий индекс кости: " + oldIndex);
+      }
       result[cursor] = boneIndexMap.get(oldIndex);
       cursor += 4;
     }
@@ -60,8 +66,17 @@ function rewriteAttachments(attachments, slotMap, skinMap, boneIndexMap) {
       const attachment = clone(raw);
       if (attachment && typeof attachment === "object") {
         if (attachment.skin) attachment.skin = skinMap.get(attachment.skin) || attachment.skin;
-        if (attachment.type === "mesh" || attachment.type === "linkedmesh" || attachment.type === "weightedmesh") {
-          if (Array.isArray(attachment.vertices)) attachment.vertices = rewriteWeightedVertices(attachment.vertices, Number(attachment.worldVerticesLength) || 0, boneIndexMap);
+        if (attachment.type === "mesh") {
+          if (Array.isArray(attachment.vertices)) {
+            const uvLength = Array.isArray(attachment.uvs) ? attachment.uvs.length : -1;
+            attachment.vertices = rewriteWeightedVertices(attachment.vertices, uvLength, boneIndexMap, "weighted mesh");
+          }
+        } else if (["boundingbox", "path", "clipping"].includes(attachment.type)) {
+          if (Array.isArray(attachment.vertices)) {
+            const vertexCount = Number(attachment.vertexCount);
+            const unweightedLength = Number.isInteger(vertexCount) && vertexCount >= 0 ? vertexCount * 2 : -1;
+            attachment.vertices = rewriteWeightedVertices(attachment.vertices, unweightedLength, boneIndexMap, "weighted " + attachment.type);
+          }
         }
       }
       mapped[attachmentName] = attachment;
