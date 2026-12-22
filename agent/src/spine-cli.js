@@ -87,6 +87,7 @@ async function collectImageFiles(directory) {
 }
 
 export async function unpackAtlas({cli, atlasPath, imagesDirectory, outputDirectory, projectPaths=[], run=runDefault}) {
+  await fs.rm(outputDirectory,{recursive:true,force:true});
   await fs.mkdir(outputDirectory,{recursive:true});
   const args=["-i",imagesDirectory,"-o",outputDirectory];
   for (const projectPath of [...new Set(projectPaths.filter(Boolean))]) args.push("-j",projectPath);
@@ -98,6 +99,13 @@ export async function unpackAtlas({cli, atlasPath, imagesDirectory, outputDirect
 }
 
 export async function packUnifiedAtlas({cli, imagesDirectory, outputDirectory, projectPath, name="SA-Marge", run=runDefault}) {
+  const entriesBefore=await fs.readdir(outputDirectory);
+  for (const entry of entriesBefore) {
+    const lower=entry.toLowerCase();
+    if (entry===name+".atlas" || (entry.startsWith(name) && [".png",".jpg",".jpeg",".webp"].some(extension=>lower.endsWith(extension)))) {
+      await fs.rm(path.join(outputDirectory,entry),{force:true});
+    }
+  }
   const args=["-i",imagesDirectory,"-j",projectPath,"-o",outputDirectory,"-p",name];
   await run(cli,args,600000);
   const entries=await fs.readdir(outputDirectory);
