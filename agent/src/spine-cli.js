@@ -39,7 +39,7 @@ export async function normalizeSkeletonInput({cli, inputPath, workspace, run=run
   if (extension === ".json") {
     const json = JSON.parse(await fs.readFile(inputPath, "utf8"));
     if (!Array.isArray(json.bones) || !json.bones.length) throw new Error("JSON input does not contain a Spine skeleton: " + inputPath);
-    return [{name:path.basename(inputPath), json}];
+    return [{name:path.basename(inputPath), json, sourcePath:inputPath, projectPath:null}];
   }
   if (![".spine", ".skel"].includes(extension)) throw new Error("Unsupported Spine skeleton format: " + extension);
 
@@ -58,7 +58,7 @@ export async function normalizeSkeletonInput({cli, inputPath, workspace, run=run
   const projects = [];
   for (const file of jsonFiles) {
     const json = JSON.parse(await fs.readFile(file, "utf8"));
-    if (Array.isArray(json.bones) && json.bones.length) projects.push({name:path.basename(inputPath) + "::" + path.basename(file), json});
+    if (Array.isArray(json.bones) && json.bones.length) projects.push({name:path.basename(inputPath) + "::" + path.basename(file), json, sourcePath:inputPath, projectPath});
   }
   if (!projects.length) throw new Error("Spine CLI exported no skeleton JSON from " + inputPath);
   return projects;
@@ -69,4 +69,41 @@ export async function createUnifiedSpineProject({cli, jsonPath, outputPath, run=
   await fs.access(outputPath);
   const info = await run(cli, ["-i", outputPath], 120000);
   return {projectPath:outputPath, info:info.stdout || info.stderr || ""};
+}
+
+
+async function collectImageFiles(directory) {
+  const found = [];
+  const extensions = new Set([".png",".jpg",".jpeg",".webp",".gif",".bmp",".tga"]);
+  async function walk(current) {
+    for (const entry of await fs.readdir(current, {withFileTypes:true})) {
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) await walk(full);
+      else if (entry.isFile() && extensions.has(path.extname(entry.name).toLowerCase())) found.push(full);
+    }
+  }
+  await walk(directory);
+  return found.sort();
+}
+
+export async function unpackAtlas({cli, atlasPath, imagesDirectory, outputDirectory, projectPaths=[], run=runDefault}) {
+  await fs.mkdir(outputDirectory,{recursive:true});
+  const args=["-i",imagesDirectory,"-o",outputDirectory];
+  for (const projectPath of [...new Set(projectPaths.filter(Boolean))]) args.push("-j",projectPath);
+  args.push("-c",atlasPath);
+  await run(cli,args,600000);
+  const files=await collectImageFiles(outputDirectory);
+  if (!files.length) throw new Error("Spine CLI atlas unpack produced no image regions: "+atlasPath);
+  return files;
+}
+
+export async function packUnifiedAtlas({cli, imagesDirectory, outputDirectory, projectPath, name="SA-Marge", run=runDefault}) {
+  const args=["-i",imagesDirectory,"-j",projectPath,"-o",outputDirectory,"-p",name];
+  await run(cli,args,600000);
+  const entries=await fs.readdir(outputDirectory);
+  const atlasName=name+".atlas";
+  if (!entries.includes(atlasName)) throw new Error("Spine CLI did not create the expected atlas file: "+atlasName);
+  const pages=entries.filter(entry=>entry.startsWith(name) && /\\.(png|jpe?g|webp)$/i.test(entry)).sort();
+  if (!pages.length) throw new Error("Spine CLI created an atlas without page images: "+atlasName);
+  return {atlasPath:path.join(outputDirectory,atlasName),pages};
 }
