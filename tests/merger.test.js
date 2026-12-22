@@ -137,3 +137,25 @@ test("rejects deform timelines with missing skin, slot, or attachment references
     assert.throws(() => mergeSkeletons([a, b]), item.expected);
   }
 });
+
+
+test("remaps slot attachment timelines with renamed slots and preserves attachment names and hide keys", () => {
+  const a = makeProject("A", "arm", "idle");
+  const b = makeProject("B", "leg", "walk");
+  a.json.animations.idle.slots = {body:{attachment:[{time:0,name:"image"},{time:1,name:null}]}};
+  b.json.animations.walk.slots = {body:{attachment:[{time:0,name:"image"},{time:1,name:null}]}};
+  const result = mergeSkeletons([a,b]).json;
+  assert.deepEqual(result.animations.idle.slots.body.attachment, [
+    {time:0,name:"image"},{time:1,name:null}
+  ]);
+  assert.deepEqual(result.animations.walk.slots.body_2.attachment, [
+    {time:0,name:"image"},{time:1,name:null}
+  ]);
+});
+
+test("rejects slot attachment timelines that reference missing attachments", () => {
+  const a = makeProject("A", "arm", "idle");
+  const b = makeProject("B", "leg", "walk");
+  a.json.animations.idle.slots = {body:{attachment:[{time:0,name:"does-not-exist"}]}};
+  assert.throws(() => mergeSkeletons([a,b]), /attachment timeline.*does-not-exist/i);
+});
