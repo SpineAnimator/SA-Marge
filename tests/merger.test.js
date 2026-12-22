@@ -99,3 +99,11 @@ test("remaps all four skin-scoped constraint families when duplicate identifiers
     assert.equal(result.skins[1][type][0].name, constraintName + "_2", type + " second project");
   }
 });
+
+
+test("rejects linked meshes whose parent attachment cannot be resolved in the referenced skin and slot", () => {
+  const a = makeProject("A", "arm", "idle");
+  const b = makeProject("B", "leg", "walk");
+  a.json.skins = [{name:"default", attachments:{body:{linked:{type:"linkedmesh", parent:"missingParent", skin:"default"}}}}];
+  assert.throws(() => mergeSkeletons([a,b]), /linked mesh.*missingParent/i);
+});
