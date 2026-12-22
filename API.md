@@ -43,7 +43,7 @@ The required output contract is exactly one Spine skeleton containing all import
 
 **Implemented:** JSON-only jobs run a structural merge that emits exactly one skeleton with one synthetic root, all source bones, slots, skins, constraints, events and animations. Duplicate names are deterministically suffixed and references are remapped; weighted-mesh bone indices are rewritten for the new combined bone array. The agent verifies one root and valid parent/slot-bone references before packaging.
 
-**Not yet implemented:** native `.spine` and binary `.skel` structural merging. These formats are accepted by intake, but any job containing them is rejected at merge time. The agent must not use CLI import as a substitute for a one-skeleton merge. Atlas repacking, texture path reconciliation and a real Spine Editor 4.3.26 round-trip test remain required before production acceptance.
+**Native format adapter (development):** `.spine` projects are exported to JSON by Spine CLI 4.3.26; `.skel` files are imported into a temporary project and exported to JSON. The structural merger combines the resulting skeletons into exactly one JSON skeleton, then the CLI imports that JSON into a new `.spine` project. The adapter has automated tests with a fake CLI, not a real Spine installation. Atlas repacking, attachment-path reconciliation and a real Spine Editor 4.3.26 open/inspect round-trip remain required before production acceptance.
 
 ## Catbox upload of results
 
