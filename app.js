@@ -133,7 +133,7 @@ $("#pairAgent").addEventListener("click",pairLocalAgent);
 $("#importCatbox").addEventListener("click", async () => {
   try {
     if (!agentToken) throw new Error("Сначала подключите локальный Spine CLI.");
-    const entries=$("#catboxLinks").value.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
+    const entries=$("#catboxLinks").value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
       const separator=line.lastIndexOf("|");
       if(separator<0) throw new Error("Для каждой строки укажите URL | относительный/проектный/путь.ext");
       return {url:line.slice(0,separator).trim(),path:line.slice(separator+1).trim()};
